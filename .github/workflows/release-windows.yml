@@ -65,9 +65,10 @@ jobs:
             - **`Kotaromiyabi_1.0.0_x64_en-US.msi`** — Installer MSI
 
             ### Cara Pakai
-            1. Jalankan **Kotaromiyabi**.
-            2. Klik **Tampilkan Panel** → tab **Asisten** → masukkan **API Key** kamu.
-            3. Geser posisi lewat badge **Kotaromiyabi 2D Lite**, dan klik **dagu robot (`⌄`)** untuk membuka chat.
+            1. Jalankan **Kotaromiyabi** — hanya kepala robot yang melayang transparan di desktop.
+            2. **Geser ke mana saja:** tahan & geser langsung pada **kepala robot** (atau header chat saat terbuka).
+            3. **Buka chat:** klik **dagu robot (`⌄`)**, lalu klik **⚙** di pojok chat untuk memasukkan **API Key**.
+            4. **Pin / Tutup:** arahkan kursor ke kepala robot untuk memunculkan tombol mini **📌** dan **✕**.
           make_latest: true
           files: |
             dist-release/*.exe

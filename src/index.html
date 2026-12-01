@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kotaromiyabi — Asisten Digital Desktop (Animasi 2D Ringan)</title>
+    <title>Kotaromiyabi — Asisten Desktop Melayang</title>
     <!-- Tailwind CSS untuk UI modern & responsif -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Font: Inter -->
@@ -19,32 +19,15 @@
             height: 100%;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             overflow: hidden;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        /* Tema latar yang bisa diganti (Dark, Light, Chroma Green untuk overlay) */
-        body.theme-dark {
-            background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b1120 75%);
-            color: #f8fafc;
-        }
-        body.theme-light {
-            background: radial-gradient(circle at 50% 35%, #f8fafc 0%, #dbeafe 85%);
-            color: #0f172a;
-        }
-        body.theme-chroma {
-            background: #00b140;
-            color: #ffffff;
-        }
-        /* Latar transparan penuh untuk mode melayang Tauri */
-        body.theme-transparent {
             background: transparent !important;
             color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
         }
 
         /* Animasi lembut untuk gelombang suara listening */
         @keyframes pulseRing {
-            0% { transform: scale(0.88); opacity: 0.7; }
-            100% { transform: scale(1.22); opacity: 0; }
+            0% { transform: scale(0.86); opacity: 0.7; }
+            100% { transform: scale(1.20); opacity: 0; }
         }
         .listening-ring {
             animation: pulseRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
@@ -53,13 +36,18 @@
             animation: pulseRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.55s infinite;
         }
 
-        /* Animasi balon dialog muncul */
+        /* Animasi balon dialog muncul & hilang halus */
         @keyframes popIn {
-            0% { opacity: 0; transform: translateY(8px) scale(0.95); }
+            0% { opacity: 0; transform: translateY(6px) scale(0.95); }
             100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         .speech-pop {
-            animation: popIn 0.25s ease-out forwards;
+            animation: popIn 0.24s ease-out forwards;
+        }
+        .speech-hidden {
+            opacity: 0 !important;
+            transform: translateY(6px) scale(0.96);
+            pointer-events: none;
         }
 
         /* Custom scrollbar tipis */
@@ -74,18 +62,26 @@
         .chat-accordion {
             max-height: 0;
             opacity: 0;
-            transform: translateY(-10px) scale(0.98);
+            transform: translateY(-10px) scale(0.97);
             overflow: hidden;
             pointer-events: none;
-            transition: max-height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-                        opacity 0.28s ease,
-                        transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            transition: max-height 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.25s ease,
+                        transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .chat-accordion.open {
-            max-height: 360px;
+            max-height: 365px;
             opacity: 1;
             transform: translateY(0) scale(1);
             pointer-events: auto;
+        }
+
+        /* Area drag kepala robot */
+        #robot-wrapper {
+            cursor: grab;
+        }
+        #robot-wrapper.dragging {
+            cursor: grabbing;
         }
 
         /* Area interaksi dagu robot */
@@ -95,376 +91,241 @@
         }
         #chin-trigger:hover #chin-pill {
             fill: #38bdf8;
-            opacity: 0.95;
+            opacity: 0.98;
+        }
+
+        /* Kontrol mini melayang: tersembunyi saat idle, muncul tipis saat hover kepala bot */
+        .hover-controls {
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            pointer-events: none;
+        }
+        #robot-wrapper:hover .hover-controls,
+        .hover-controls:hover {
+            opacity: 1;
+            pointer-events: auto;
         }
     </style>
 </head>
-<body class="theme-dark select-none transition-colors duration-300">
+<body class="select-none">
 
-    <!-- Container Utama -->
-    <div id="app-shell" class="relative w-full h-full flex flex-col lg:flex-row items-center justify-center p-3 sm:p-5 gap-4">
+    <!-- Container Melayang: Hanya Kepala Bot + Balon Singkat + Chat Accordion di Dagu -->
+    <main id="stage-area" class="relative w-full h-full flex flex-col items-center justify-start pt-2 px-2 pb-2 overflow-hidden">
 
-        <!-- Bar Atas (Quick Controls & Mode Widget) -->
-        <header id="top-bar" class="fixed top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
-            <!-- Status Badge (Sekaligus area drag jendela saat berjalan di Tauri) -->
-            <div id="status-drag-handle" data-tauri-drag-region title="Geser untuk memindahkan posisi robot di desktop" class="pointer-events-auto flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 text-slate-100 rounded-2xl px-3.5 py-2 shadow-lg">
-                <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] pointer-events-none"></span>
-                <div class="leading-tight pointer-events-none">
-                    <div class="text-xs sm:text-sm font-bold tracking-tight">Kotaromiyabi <span class="text-sky-400 font-medium text-[11px]">2D Lite</span></div>
-                    <div id="status-text" class="text-[10px] text-slate-400">Siaga · Hemat CPU</div>
-                </div>
-            </div>
+        <!-- Balon Dialog Singkat (Otomatis hilang saat idle agar benar-benar hanya kepala bot) -->
+        <div id="speech-bubble" class="speech-pop mb-1 w-full max-w-[310px] min-h-[38px] px-3 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-sky-500/40 text-slate-100 text-[11px] leading-snug text-center shadow-xl relative transition-all duration-300">
+            <span id="speech-text">Halo! Geser kepalaku ke mana saja, atau klik daguku untuk chat Kotaromiyabi!</span>
+            <div class="w-2.5 h-2.5 bg-slate-900/90 border-r border-b border-sky-500/40 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2"></div>
+        </div>
 
-            <!-- Tombol Cepat Kanan Atas -->
-            <div class="pointer-events-auto flex items-center gap-1.5">
-                <button id="btn-pin" title="Selalu di Atas (Always-on-Top)" class="hidden px-2.5 py-2 rounded-xl text-xs font-medium bg-sky-500/25 hover:bg-sky-500/35 backdrop-blur-md border border-sky-400/60 text-sky-200 shadow-lg transition flex items-center gap-1">
+        <!-- Wrapper SVG Kepala Bot (Tahan & geser untuk drag ke mana saja di desktop) -->
+        <div id="robot-wrapper" class="relative w-[248px] h-[186px] flex items-center justify-center flex-shrink-0" title="Tahan & geser untuk pindah posisi · Klik kepala untuk sapa · Klik dagu untuk chat">
+
+            <!-- Tombol Mini Muncul Hanya Saat Hover (Pin Always-on-Top & Tutup) -->
+            <div class="hover-controls absolute top-1 right-0 z-20 flex items-center gap-1">
+                <button type="button" id="btn-sound" title="Suara Efek Robot" class="w-6 h-6 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700/70 text-[11px] flex items-center justify-center shadow-md transition">
+                    <span id="sound-icon">🔊</span>
+                </button>
+                <button type="button" id="btn-pin" title="Selalu di Atas (Always-on-Top)" class="hidden w-6 h-6 rounded-full bg-sky-500/30 hover:bg-sky-500/45 border border-sky-400/60 text-[11px] flex items-center justify-center shadow-md transition">
                     <span id="pin-icon">📌</span>
                 </button>
-                <button id="btn-sound" title="Suara Efek Robot" class="px-2.5 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-700/60 text-slate-200 shadow-lg transition flex items-center gap-1.5">
-                    <span id="sound-icon">🔊</span>
-                    <span class="hidden sm:inline">Suara</span>
-                </button>
-                <button id="btn-theme" title="Ganti Latar (Gelap / Terang / Chroma / Transparan)" class="px-2.5 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-700/60 text-slate-200 shadow-lg transition flex items-center gap-1.5">
-                    <span id="theme-icon">🌙</span>
-                    <span class="hidden sm:inline">Latar</span>
-                </button>
-                <button id="btn-widget-mode" title="Mode Widget Mini untuk Pojok Layar Laptop" class="px-3 py-2 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-lg transition flex items-center gap-1.5">
-                    <span id="widget-icon">🗗</span>
-                    <span id="widget-label">Mode Widget</span>
-                </button>
-                <button id="btn-close-app" title="Tutup Aplikasi Desktop" class="hidden px-2.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/85 hover:bg-rose-500 text-white shadow-lg transition">
+                <button type="button" id="btn-close-app" title="Tutup Kotaromiyabi" class="hidden w-6 h-6 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow-md transition">
                     ✕
                 </button>
             </div>
-        </header>
 
-        <!-- AREA KARAKTER ANIMASI KOTAROMIYABI (Tengah / Kiri) -->
-        <main id="stage-area" class="relative flex-1 w-full h-full flex flex-col items-center justify-center pt-12 pb-4 overflow-y-auto thin-scroll">
-
-            <!-- Balon Dialog Asisten -->
-            <div id="speech-bubble" class="speech-pop mb-2 max-w-xs sm:max-w-md px-4 py-2.5 rounded-2xl bg-slate-900/88 backdrop-blur-md border border-sky-500/40 text-slate-100 text-xs sm:text-sm text-center shadow-xl relative transition-all duration-300">
-                <span id="speech-text">Halo! Klik daguku untuk membuka kotak chat Kotaromiyabi, atau klik kepalaku untuk menyapa!</span>
-                <div class="w-3 h-3 bg-slate-900/90 border-r border-b border-sky-500/40 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2"></div>
+            <!-- Efek Cincin Mendengarkan (Listening) -->
+            <div id="listening-fx" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div class="w-44 h-44 rounded-full border-2 border-emerald-400/70 listening-ring"></div>
+                <div class="w-44 h-44 rounded-full border-2 border-sky-400/60 listening-ring-delay absolute"></div>
             </div>
 
-            <!-- Wrapper SVG Kepala Robot + Aura Status -->
-            <div id="robot-wrapper" class="relative w-64 h-48 sm:w-80 sm:h-60 md:w-96 md:h-72 flex items-center justify-center cursor-pointer flex-shrink-0" title="Klik kepala untuk menyapa · Klik dagu untuk buka/tutup chat">
-                <!-- Efek Cincin Mendengarkan (Listening) -->
-                <div id="listening-fx" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div class="w-52 h-52 sm:w-64 sm:h-64 rounded-full border-2 border-emerald-400/70 listening-ring"></div>
-                    <div class="w-52 h-52 sm:w-64 sm:h-64 rounded-full border-2 border-sky-400/60 listening-ring-delay absolute"></div>
-                </div>
+            <!-- SVG Vektor Kepala Kotaromiyabi 2D Ringan (Head-Only + Dagu Accordion) -->
+            <svg id="kotaromiyabi-svg" viewBox="0 0 420 315" class="w-full h-full overflow-visible drop-shadow-[0_14px_22px_rgba(0,0,0,0.45)]">
+                <defs>
+                    <!-- Gradien Cangkang Putih ABS -->
+                    <linearGradient id="absWhite" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff"/>
+                        <stop offset="55%" stop-color="#e2e8f0"/>
+                        <stop offset="100%" stop-color="#cbd5e1"/>
+                    </linearGradient>
+                    <!-- Gradien Visor Hitam Glossy -->
+                    <linearGradient id="visorGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#0f172a"/>
+                        <stop offset="45%" stop-color="#020617"/>
+                        <stop offset="100%" stop-color="#111827"/>
+                    </linearGradient>
+                    <!-- Kilau kaca visor -->
+                    <linearGradient id="visorShine" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+                        <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                    </linearGradient>
+                    <!-- Gradien Logam Aluminium / Steel -->
+                    <linearGradient id="metalGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#475569"/>
+                        <stop offset="50%" stop-color="#cbd5e1"/>
+                        <stop offset="100%" stop-color="#334155"/>
+                    </linearGradient>
+                    <!-- Efek Glow OLED Mata & Mulut -->
+                    <filter id="oledGlow" x="-30%" y="-30%" width="160%" height="160%">
+                        <feGaussianBlur stdDeviation="4.5" result="blur"/>
+                        <feMerge>
+                            <feMergeNode in="blur"/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
+                    <!-- Clip Path area dalam visor -->
+                    <clipPath id="visorClip">
+                        <rect x="96" y="136" width="228" height="122" rx="54"/>
+                    </clipPath>
+                </defs>
 
-                <!-- SVG Vektor Kepala Kotaromiyabi 2D Ringan (Head-Only + Dagu Accordion) -->
-                <svg id="kotaromiyabi-svg" viewBox="0 0 420 315" class="w-full h-full overflow-visible drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]">
-                    <defs>
-                        <!-- Gradien Cangkang Putih ABS -->
-                        <linearGradient id="absWhite" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#ffffff"/>
-                            <stop offset="55%" stop-color="#e2e8f0"/>
-                            <stop offset="100%" stop-color="#cbd5e1"/>
-                        </linearGradient>
-                        <!-- Gradien Visor Hitam Glossy -->
-                        <linearGradient id="visorGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                            <stop offset="0%" stop-color="#0f172a"/>
-                            <stop offset="45%" stop-color="#020617"/>
-                            <stop offset="100%" stop-color="#111827"/>
-                        </linearGradient>
-                        <!-- Kilau kaca visor -->
-                        <linearGradient id="visorShine" x1="0%" y1="0%" x2="0%" y2="100%">
-                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
-                            <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-                        </linearGradient>
-                        <!-- Gradien Logam Aluminium / Steel -->
-                        <linearGradient id="metalGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stop-color="#475569"/>
-                            <stop offset="50%" stop-color="#cbd5e1"/>
-                            <stop offset="100%" stop-color="#334155"/>
-                        </linearGradient>
-                        <!-- Efek Glow OLED Mata & Mulut -->
-                        <filter id="oledGlow" x="-30%" y="-30%" width="160%" height="160%">
-                            <feGaussianBlur stdDeviation="4.5" result="blur"/>
-                            <feMerge>
-                                <feMergeNode in="blur"/>
-                                <feMergeNode in="SourceGraphic"/>
-                            </feMerge>
-                        </filter>
-                        <!-- Clip Path area dalam visor -->
-                        <clipPath id="visorClip">
-                            <rect x="96" y="136" width="228" height="122" rx="54"/>
-                        </clipPath>
-                    </defs>
+                <!-- Bayangan Melayang Dinamis di Bawah Kepala -->
+                <ellipse id="floor-shadow" cx="210" cy="302" rx="82" ry="11" fill="#000000" opacity="0.28"/>
 
-                    <!-- Bayangan Melayang Dinamis di Bawah Kepala -->
-                    <ellipse id="floor-shadow" cx="210" cy="302" rx="82" ry="11" fill="#000000" opacity="0.32"/>
+                <!-- GRUP KEPALA (Translasi & Rotasi Halus, Tanpa Badan) -->
+                <g id="head-group" transform="translate(0, 0)">
 
-                    <!-- GRUP KEPALA (Translasi & Rotasi Halus, Tanpa Badan) -->
-                    <g id="head-group" transform="translate(0, 0)">
+                    <!-- ANTENA KIRI -->
+                    <g id="antenna-left" transform="translate(110, 128) rotate(0)">
+                        <ellipse cx="0" cy="0" rx="11" ry="8" fill="#1e293b"/>
+                        <path d="M0 -4 Q-16 -44 -22 -84" fill="none" stroke="url(#metalGrad)" stroke-width="6.5" stroke-linecap="round"/>
+                        <circle cx="-22" cy="-86" r="11" fill="#f97316"/>
+                        <circle cx="-25" cy="-90" r="3.5" fill="#ffedd5" opacity="0.7"/>
+                    </g>
 
-                        <!-- ANTENA KIRI -->
-                        <g id="antenna-left" transform="translate(110, 128) rotate(0)">
-                            <ellipse cx="0" cy="0" rx="11" ry="8" fill="#1e293b"/>
-                            <path d="M0 -4 Q-16 -44 -22 -84" fill="none" stroke="url(#metalGrad)" stroke-width="6.5" stroke-linecap="round"/>
-                            <circle cx="-22" cy="-86" r="11" fill="#f97316"/>
-                            <circle cx="-25" cy="-90" r="3.5" fill="#ffedd5" opacity="0.7"/>
+                    <!-- ANTENA KANAN -->
+                    <g id="antenna-right" transform="translate(310, 128) rotate(0)">
+                        <ellipse cx="0" cy="0" rx="11" ry="8" fill="#1e293b"/>
+                        <path d="M0 -4 Q16 -44 22 -84" fill="none" stroke="url(#metalGrad)" stroke-width="6.5" stroke-linecap="round"/>
+                        <circle cx="22" cy="-86" r="11" fill="#f97316"/>
+                        <circle cx="19" cy="-90" r="3.5" fill="#ffedd5" opacity="0.7"/>
+                    </g>
+
+                    <!-- CANGKANG KEPALA KAPSUL PUTIH -->
+                    <rect x="76" y="108" width="268" height="174" rx="84" fill="url(#absWhite)" stroke="#cbd5e1" stroke-width="2"/>
+                    <!-- Highlight Atas Kepala -->
+                    <path d="M140 120 Q210 110 280 120" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+
+                    <!-- 4 Titik Mic Array Atas -->
+                    <g fill="#64748b" opacity="0.55">
+                        <circle cx="182" cy="116" r="2.2"/>
+                        <circle cx="200" cy="114" r="2.2"/>
+                        <circle cx="220" cy="114" r="2.2"/>
+                        <circle cx="238" cy="116" r="2.2"/>
+                    </g>
+
+                    <!-- VISOR HITAM GLOSSY -->
+                    <rect x="94" y="134" width="232" height="126" rx="56" fill="url(#visorGrad)" stroke="#334155" stroke-width="3"/>
+
+                    <!-- Kilau Kaca Atas Visor -->
+                    <path d="M126 142 L294 142 C308 142 316 154 316 168 C264 178 156 178 104 168 C104 154 112 142 126 142 Z" fill="url(#visorShine)"/>
+
+                    <!-- Kamera Wide-Angle Kecil di Atas Tengah Visor -->
+                    <g transform="translate(210, 146)">
+                        <circle cx="0" cy="0" r="6.5" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+                        <circle cx="0" cy="0" r="3.5" fill="#0c4a6e"/>
+                        <circle cx="-1.2" cy="-1.2" r="1.2" fill="#7dd3fc" opacity="0.9"/>
+                    </g>
+
+                    <!-- LAYAR WAJAH OLED (MATA, PIPI, MULUT, EFEK) -->
+                    <g id="face-oled" clip-path="url(#visorClip)" filter="url(#oledGlow)">
+                        <!-- Pipi Merona (Blush) -->
+                        <g id="face-blush" opacity="0">
+                            <ellipse cx="132" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
+                            <ellipse cx="288" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
                         </g>
 
-                        <!-- ANTENA KANAN -->
-                        <g id="antenna-right" transform="translate(310, 128) rotate(0)">
-                            <ellipse cx="0" cy="0" rx="11" ry="8" fill="#1e293b"/>
-                            <path d="M0 -4 Q16 -44 22 -84" fill="none" stroke="url(#metalGrad)" stroke-width="6.5" stroke-linecap="round"/>
-                            <circle cx="22" cy="-86" r="11" fill="#f97316"/>
-                            <circle cx="19" cy="-90" r="3.5" fill="#ffedd5" opacity="0.7"/>
-                        </g>
+                        <!-- Kontainer Dinamis Mata Kiri, Mata Kanan, Mulut & Efek Tambahan -->
+                        <g id="eyes-layer"></g>
+                        <g id="mouth-layer"></g>
+                        <g id="fx-layer"></g>
+                    </g>
 
-                        <!-- CANGKANG KEPALA KAPSUL PUTIH -->
-                        <rect x="76" y="108" width="268" height="174" rx="84" fill="url(#absWhite)" stroke="#cbd5e1" stroke-width="2"/>
-                        <!-- Highlight Atas Kepala -->
-                        <path d="M140 120 Q210 110 280 120" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
-
-                        <!-- 4 Titik Mic Array Atas -->
-                        <g fill="#64748b" opacity="0.55">
-                            <circle cx="182" cy="116" r="2.2"/>
-                            <circle cx="200" cy="114" r="2.2"/>
-                            <circle cx="220" cy="114" r="2.2"/>
-                            <circle cx="238" cy="116" r="2.2"/>
-                        </g>
-
-                        <!-- VISOR HITAM GLOSSY -->
-                        <rect x="94" y="134" width="232" height="126" rx="56" fill="url(#visorGrad)" stroke="#334155" stroke-width="3"/>
-
-                        <!-- Kilau Kaca Atas Visor -->
-                        <path d="M126 142 L294 142 C308 142 316 154 316 168 C264 178 156 178 104 168 C104 154 112 142 126 142 Z" fill="url(#visorShine)"/>
-
-                        <!-- Kamera Wide-Angle Kecil (Sony IMX708) di Atas Tengah Visor -->
-                        <g transform="translate(210, 146)">
-                            <circle cx="0" cy="0" r="6.5" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
-                            <circle cx="0" cy="0" r="3.5" fill="#0c4a6e"/>
-                            <circle cx="-1.2" cy="-1.2" r="1.2" fill="#7dd3fc" opacity="0.9"/>
-                        </g>
-
-                        <!-- LAYAR WAJAH OLED (MATA, PIPI, MULUT, EFEK) -->
-                        <g id="face-oled" clip-path="url(#visorClip)" filter="url(#oledGlow)">
-                            <!-- Pipi Merona (Blush) -->
-                            <g id="face-blush" opacity="0">
-                                <ellipse cx="132" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
-                                <ellipse cx="288" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
-                            </g>
-
-                            <!-- Kontainer Dinamis Mata Kiri, Mata Kanan, Mulut & Efek Tambahan -->
-                            <g id="eyes-layer"></g>
-                            <g id="mouth-layer"></g>
-                            <g id="fx-layer"></g>
-                        </g>
-
-                        <!-- AREA DAGU INTERAKTIF (KLIK UNTUK BUKA/TUTUP CHAT ACCORDION) -->
-                        <g id="chin-trigger" role="button" aria-label="Buka atau tutup chat">
-                            <title>Klik dagu Kotaromiyabi untuk buka/tutup chat Kotaromiyabi</title>
-                            <!-- Hitbox luas yang nyaman diklik/tap di area dagu -->
-                            <rect x="148" y="256" width="124" height="34" rx="17" fill="transparent"/>
-                            <!-- Indikator LED/Tombol halus pada dagu -->
-                            <rect id="chin-pill" x="178" y="266" width="64" height="14" rx="7" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" opacity="0.92"/>
-                            <!-- Ikon Chevron Accordion -->
-                            <g id="chin-chevron-group" transform="translate(210, 273) rotate(0)">
-                                <path d="M-6 -2 L0 3 L6 -2" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </g>
+                    <!-- AREA DAGU INTERAKTIF (KLIK UNTUK BUKA/TUTUP CHAT ACCORDION) -->
+                    <g id="chin-trigger" role="button" aria-label="Buka atau tutup chat Kotaromiyabi">
+                        <title>Klik dagu Kotaromiyabi untuk buka/tutup chat</title>
+                        <rect x="148" y="256" width="124" height="36" rx="18" fill="transparent"/>
+                        <rect id="chin-pill" x="178" y="266" width="64" height="14" rx="7" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" opacity="0.92"/>
+                        <g id="chin-chevron-group" transform="translate(210, 273) rotate(0)">
+                            <path d="M-6 -2 L0 3 L6 -2" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
                         </g>
                     </g>
-                </svg>
-            </div>
+                </g>
+            </svg>
+        </div>
 
-            <!-- Petunjuk singkat klik dagu -->
-            <div id="chin-hint" class="text-[11px] text-slate-400/90 mt-0.5 mb-1 flex items-center gap-1.5 transition-opacity">
-                <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
-                <span>Klik dagu Kotaromiyabi untuk membuka / menutup chat Kotaromiyabi</span>
-            </div>
-
-            <!-- CHAT ACCORDION (Muncul halus saat dagu robot diklik) -->
-            <div id="chat-accordion" class="chat-accordion w-full max-w-md px-2 z-20">
-                <div class="bg-slate-900/92 backdrop-blur-xl border border-sky-500/35 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-                    <!-- Header Accordion Chat -->
-                    <div class="flex items-center justify-between px-3 py-2 bg-slate-950/70 border-b border-slate-800/80">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                            <span class="text-xs font-semibold text-slate-200">Chat Kotaromiyabi AI</span>
-                            <span id="kotaromiyabi-model-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">kotaromiyabi-chat</span>
-                        </div>
-                        <div class="flex items-center gap-1">
-                            <button type="button" id="btn-clear-chat" title="Bersihkan Riwayat Chat" class="px-2 py-1 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition">Hapus</button>
-                            <button type="button" id="btn-close-accordion" title="Tutup Chat" class="px-2 py-1 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition">✕</button>
-                        </div>
+        <!-- CHAT ACCORDION DI BAWAH DAGU ROBOT -->
+        <div id="chat-accordion" class="chat-accordion w-full max-w-[344px] mt-1 z-20">
+            <div class="bg-slate-900/92 backdrop-blur-xl border border-sky-500/35 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+                <!-- Header Accordion Chat (juga bisa di-drag untuk menggeser bot) -->
+                <div id="chat-drag-header" data-tauri-drag-region class="flex items-center justify-between px-3 py-2 bg-slate-950/75 border-b border-slate-800/80 cursor-move">
+                    <div class="flex items-center gap-2 pointer-events-none">
+                        <span id="chat-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span class="text-xs font-semibold text-slate-100">Kotaromiyabi AI</span>
+                        <span id="kotaromiyabi-model-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">kotaromiyabi-chat</span>
                     </div>
-
-                    <!-- Riwayat Pesan Chat -->
-                    <div id="chat-messages" class="max-h-44 overflow-y-auto thin-scroll p-2.5 space-y-2 text-xs">
-                        <div class="flex justify-start">
-                            <div class="bg-slate-800/90 border border-slate-700/70 text-slate-200 rounded-2xl rounded-tl-sm px-3 py-2 max-w-[85%] leading-relaxed">
-                                Hai! Aku sudah terhubung dengan <strong>Kotaromiyabi AI</strong>. Tanyakan apa saja padaku!
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Form Input Chat -->
-                    <form id="chat-form" class="flex items-center gap-1.5 p-2 bg-slate-950/60 border-t border-slate-800/80">
-                        <button type="button" id="btn-mic" title="Mode Mendengarkan / Bicara" class="p-2 rounded-xl bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-300 border border-slate-700/80 transition flex-shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8"/>
-                            </svg>
-                        </button>
-                        <input id="chat-input" type="text" autocomplete="off" placeholder="Tanya apa saja ke Kotaromiyabi..." class="flex-1 bg-transparent text-xs sm:text-sm text-slate-100 placeholder-slate-400 px-2 py-1.5 focus:outline-none">
-                        <button type="submit" id="btn-send-chat" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition flex-shrink-0">
-                            Kirim
-                        </button>
-                    </form>
-
-                    <!-- Tombol Aksi Cepat -->
-                    <div id="quick-prompts" class="flex flex-wrap gap-1 px-2 pb-2 bg-slate-950/60">
-                        <button type="button" data-prompt="Halo Kotaromiyabi! Perkenalkan dirimu secara singkat." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">👋 Sapa</button>
-                        <button type="button" data-prompt="Beri aku 1 tips produktivitas singkat saat kerja di laptop." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">💡 Tips Kerja</button>
-                        <button type="button" data-prompt="fokus" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">⏱️ Timer Fokus</button>
-                        <button type="button" data-prompt="Ceritakan 1 lelucon singkat yang lucu!" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">😂 Lelucon</button>
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="btn-toggle-api" title="Atur API Key & Model" class="px-1.5 py-1 rounded-lg text-[11px] text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition">⚙</button>
+                        <button type="button" id="btn-clear-chat" title="Bersihkan Riwayat Chat" class="px-1.5 py-1 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition">Hapus</button>
+                        <button type="button" id="btn-close-accordion" title="Tutup Chat" class="px-1.5 py-1 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition">✕</button>
                     </div>
                 </div>
-            </div>
-        </main>
 
-        <!-- PANEL KONTROL SAMPING (Otomatis Sembunyi saat Mode Widget) -->
-        <aside id="side-panel" class="w-full lg:w-84 xl:w-96 max-h-[38vh] lg:max-h-[calc(100vh-5.5rem)] lg:mt-10 bg-slate-900/85 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300 z-20">
-            <!-- Tabs -->
-            <div class="grid grid-cols-3 gap-1 p-1.5 bg-slate-950/60 border-b border-slate-800">
-                <button data-tab="states" class="tab-btn py-2 rounded-xl text-xs font-semibold bg-sky-500 text-slate-950 transition">Status</button>
-                <button data-tab="expressions" class="tab-btn py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">Ekspresi</button>
-                <button data-tab="tools" class="tab-btn py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">Asisten</button>
-            </div>
-
-            <!-- TAB 1: STATUS ASISTEN -->
-            <div id="tab-states" class="tab-content flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3">
-                <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Status Asisten Laptop</div>
-                <div class="grid grid-cols-2 gap-2">
-                    <button data-state="idle" class="state-btn p-2.5 rounded-xl bg-sky-500/20 border border-sky-500/50 text-left hover:bg-sky-500/30 transition">
-                        <div class="text-base">🤖</div>
-                        <div class="text-xs font-semibold text-white">Siaga (Idle)</div>
-                        <div class="text-[10px] text-slate-400">Ikuti kursor & kedip</div>
-                    </button>
-                    <button data-state="listening" class="state-btn p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700/80 transition">
-                        <div class="text-base">🎙️</div>
-                        <div class="text-xs font-semibold text-white">Mendengarkan</div>
-                        <div class="text-[10px] text-slate-400">Gelombang audio aktif</div>
-                    </button>
-                    <button data-state="thinking" class="state-btn p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700/80 transition">
-                        <div class="text-base">💭</div>
-                        <div class="text-xs font-semibold text-white">Berpikir</div>
-                        <div class="text-[10px] text-slate-400">Memproses perintah</div>
-                    </button>
-                    <button data-state="speaking" class="state-btn p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700/80 transition">
-                        <div class="text-base">🗣️</div>
-                        <div class="text-xs font-semibold text-white">Berbicara</div>
-                        <div class="text-[10px] text-slate-400">Animasi mulut aktif</div>
-                    </button>
-                </div>
-
-                <!-- Opsi Perilaku Ringan -->
-                <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-3 space-y-2.5">
-                    <div class="text-[11px] font-semibold text-slate-300">Pengaturan Performa & Interaksi</div>
-                    <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-                        <span>Mata & Kepala Ikuti Kursor</span>
-                        <input id="opt-cursor" type="checkbox" checked class="accent-sky-400 w-4 h-4">
-                    </label>
-                    <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-                        <span>Tampilkan Balon Teks</span>
-                        <input id="opt-bubble" type="checkbox" checked class="accent-sky-400 w-4 h-4">
-                    </label>
-                    <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-                        <span>Mode Hemat Daya (30 FPS)</span>
-                        <input id="opt-eco" type="checkbox" class="accent-emerald-400 w-4 h-4">
-                    </label>
-                </div>
-
-                <div class="text-[11px] text-slate-400 bg-slate-950/40 border border-slate-800/80 rounded-xl p-2.5 leading-relaxed">
-                    💡 <strong class="text-slate-200">Tips Laptop:</strong> Klik tombol <strong class="text-sky-300">Mode Widget</strong> di pojok kanan atas lalu perkecil jendela browser dan taruh di sudut layar untuk dijadikan pendamping kerja!
-                </div>
-            </div>
-
-            <!-- TAB 2: EKSPRESI WAJAH & ANTENA -->
-            <div id="tab-expressions" class="tab-content hidden flex-1 overflow-y-auto thin-scroll p-3.5 space-y-2.5">
-                <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">14 Preset Ekspresi Animasi</div>
-                <div class="grid grid-cols-2 gap-1.5">
-                    <button data-expr="normal" class="expr-btn p-2 rounded-xl bg-sky-500/20 border border-sky-500/50 text-left hover:bg-sky-500/30 transition text-xs text-white flex items-center gap-2"><span>🙂</span><span>Normal</span></button>
-                    <button data-expr="happy" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😄</span><span>Senang</span></button>
-                    <button data-expr="laugh" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>🤣</span><span>Tertawa</span></button>
-                    <button data-expr="curious" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>🧐</span><span>Penasaran</span></button>
-                    <button data-expr="love" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😍</span><span>Cinta</span></button>
-                    <button data-expr="wink" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😜</span><span>Mengedip</span></button>
-                    <button data-expr="surprised" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😲</span><span>Terkejut</span></button>
-                    <button data-expr="angry" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😡</span><span>Marah</span></button>
-                    <button data-expr="sad" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😢</span><span>Sedih</span></button>
-                    <button data-expr="sleep" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😴</span><span>Tidur</span></button>
-                    <button data-expr="dizzy" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😵</span><span>Pusing</span></button>
-                    <button data-expr="cool" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😎</span><span>Keren</span></button>
-                    <button data-expr="nod" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>👍</span><span>Mengangguk</span></button>
-                    <button data-expr="dance" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>🕺</span><span>Dansa</span></button>
-                </div>
-            </div>
-
-            <!-- TAB 3: ALAT BANTU ASISTEN (KOTAROMIYABI API, POMODORO & CATATAN CEPAT) -->
-            <div id="tab-tools" class="tab-content hidden flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3">
-                <!-- Konfigurasi API Kotaromiyabi -->
-                <div class="bg-slate-950/55 border border-sky-500/30 rounded-xl p-3 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-sky-400">🧠 Kotaromiyabi API</span>
-                        <span id="api-status-badge" class="text-[10px] text-emerald-400 font-medium">Siap</span>
+                <!-- Pengaturan API Ringkas di dalam Accordion (Muncul saat klik ⚙) -->
+                <div id="api-settings-bar" class="hidden px-3 py-2 bg-slate-950/85 border-b border-slate-800/80 space-y-1.5">
+                    <div class="flex items-center gap-1.5">
+                        <input id="kotaromiyabi-key" type="password" value="" placeholder="Masukkan API Key (sk-...)" class="flex-1 bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 select-text">
+                        <span id="api-status-badge" class="text-[10px] text-emerald-400 font-medium whitespace-nowrap"></span>
                     </div>
-                    <div>
-                        <label for="kotaromiyabi-key" class="block text-[10px] text-slate-400 mb-1">API Key</label>
-                        <input id="kotaromiyabi-key" type="password" value="" placeholder="Masukkan API Key (sk-...)" class="w-full bg-slate-900/90 border border-slate-700/70 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none focus:border-sky-400">
-                    </div>
-                    <div>
-                        <label for="kotaromiyabi-model" class="block text-[10px] text-slate-400 mb-1">Model</label>
-                        <select id="kotaromiyabi-model" class="w-full bg-slate-900/90 border border-slate-700/70 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
+                    <div class="flex items-center gap-1.5">
+                        <select id="kotaromiyabi-model" class="flex-1 bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
                             <option value="deepseek-chat" selected>kotaromiyabi-chat (Cepat & Ringan)</option>
                             <option value="deepseek-reasoner">kotaromiyabi-reasoner (Penalaran)</option>
                         </select>
+                        <button type="button" id="btn-save-api" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition">Simpan</button>
                     </div>
                 </div>
 
-                <!-- Pomodoro Mini -->
-                <div class="bg-slate-950/55 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-sky-400">⏱️ Timer Fokus (Pomodoro)</span>
-                        <span id="pomo-display" class="font-mono text-sm font-bold text-white">25:00</span>
-                    </div>
-                    <div class="flex gap-1.5">
-                        <button id="btn-pomo-start" class="flex-1 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition">Mulai</button>
-                        <button id="btn-pomo-reset" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium transition">Reset</button>
+                <!-- Riwayat Pesan Chat -->
+                <div id="chat-messages" class="max-h-44 overflow-y-auto thin-scroll p-2.5 space-y-2 text-xs select-text">
+                    <div class="flex justify-start">
+                        <div class="bg-slate-800/90 border border-slate-700/70 text-slate-200 rounded-2xl rounded-tl-sm px-3 py-2 max-w-[88%] leading-relaxed">
+                            Hai! Aku <strong>Kotaromiyabi AI</strong>. Tanyakan apa saja padaku!
+                        </div>
                     </div>
                 </div>
 
-                <!-- Catatan Cepat (Tersimpan di localStorage) -->
-                <div class="bg-slate-950/55 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-sky-400">📝 Catatan Cepat Laptop</span>
-                        <span id="note-saved" class="text-[10px] text-emerald-400 opacity-0 transition-opacity">Tersimpan</span>
-                    </div>
-                    <textarea id="quick-notes" rows="4" placeholder="Tulis to-do list atau catatan singkat di sini..." class="w-full bg-slate-900/80 border border-slate-700/70 rounded-lg p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-400 resize-none"></textarea>
+                <!-- Form Input Chat -->
+                <form id="chat-form" class="flex items-center gap-1.5 p-2 bg-slate-950/60 border-t border-slate-800/80">
+                    <button type="button" id="btn-mic" title="Mode Mendengarkan / Bicara" class="p-2 rounded-xl bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-300 border border-slate-700/80 transition flex-shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8"/>
+                        </svg>
+                    </button>
+                    <input id="chat-input" type="text" autocomplete="off" placeholder="Tanya apa saja ke Kotaromiyabi..." class="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-400 px-2 py-1.5 focus:outline-none select-text">
+                    <button type="submit" id="btn-send-chat" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition flex-shrink-0">
+                        Kirim
+                    </button>
+                </form>
+
+                <!-- Tombol Aksi Cepat -->
+                <div id="quick-prompts" class="flex flex-wrap gap-1 px-2 pb-2 bg-slate-950/60">
+                    <button type="button" data-prompt="Halo Kotaromiyabi! Perkenalkan dirimu secara singkat." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">👋 Sapa</button>
+                    <button type="button" data-prompt="Beri aku 1 tips produktivitas singkat saat kerja di laptop." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">💡 Tips Kerja</button>
+                    <button type="button" data-prompt="Ceritakan 1 lelucon singkat yang lucu!" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">😂 Lelucon</button>
                 </div>
             </div>
-
-            <!-- Footer Info Ringan -->
-            <div class="px-3.5 py-2 bg-slate-950/75 border-t border-slate-800 text-[10px] text-slate-400 flex justify-between items-center">
-                <span>Engine: Pure 2D SVG (No WebGL)</span>
-                <span id="fps-badge" class="font-mono text-emerald-400">60 FPS</span>
-            </div>
-        </aside>
-    </div>
+        </div>
+    </main>
 
     <script>
         // =========================================================================
-        // KOTAROMIYABI — ASISTEN DIGITAL 2D RINGAN (HEAD-ONLY + KOTAROMIYABI ACCORDION)
-        // Dirancang khusus agar ringan, ekspresif, dan hemat CPU di laptop
+        // KOTAROMIYABI — BOT DESKTOP MELAYANG (HEAD-ONLY + CHAT ACCORDION DI DAGU)
         // =========================================================================
 
-        // Referensi elemen DOM utama
+        const robotWrapper = document.getElementById('robot-wrapper');
         const headGroup = document.getElementById('head-group');
         const antennaLeft = document.getElementById('antenna-left');
         const antennaRight = document.getElementById('antenna-right');
@@ -473,7 +334,7 @@
         const chinChevronGroup = document.getElementById('chin-chevron-group');
         const chatAccordion = document.getElementById('chat-accordion');
         const chatMessagesEl = document.getElementById('chat-messages');
-        const chinHint = document.getElementById('chin-hint');
+        const chatStatusDot = document.getElementById('chat-status-dot');
         const eyesLayer = document.getElementById('eyes-layer');
         const mouthLayer = document.getElementById('mouth-layer');
         const fxLayer = document.getElementById('fx-layer');
@@ -481,27 +342,19 @@
         const listeningFx = document.getElementById('listening-fx');
         const speechBubble = document.getElementById('speech-bubble');
         const speechText = document.getElementById('speech-text');
-        const statusDot = document.getElementById('status-dot');
-        const statusText = document.getElementById('status-text');
 
-        // State Utama Asisten
         const state = {
             mode: 'idle',          // idle | listening | thinking | speaking
-            expression: 'normal',  // normal, happy, laugh, curious, love, wink, surprised, angry, sad, sleep, dizzy, cool, nod, dance
-            color: '#38bdf8',
+            expression: 'normal',
             blush: 0,
             trackCursor: true,
-            showBubble: true,
-            ecoMode: false,
             soundEnabled: true,
-            widgetMode: false,
             chatOpen: false,
             isRequesting: false,
             isTauri: false,
             alwaysOnTop: true,
-            themeIdx: 0,           // 0: dark, 1: light, 2: chroma, 3: transparent
-            cursorX: 0,            // -1 .. 1
-            cursorY: 0,            // -1 .. 1
+            cursorX: 0,
+            cursorY: 0,
             headX: 0,
             headY: 0,
             headRot: 0,
@@ -511,11 +364,12 @@
             isBlinking: false,
             blinkPhase: 0,
             nextBlink: 2.5,
-            speakEndTimer: null
+            speakEndTimer: null,
+            bubbleHideTimer: null
         };
 
         // =========================================================================
-        // 1. EFEK SUARA ROBOT RINGAN (WEB AUDIO API — TANPA FILE EKSTERNAL)
+        // 1. EFEK SUARA ROBOT RINGAN (WEB AUDIO API)
         // =========================================================================
         let audioCtx = null;
         function playRobotBeep(type = 'chirp') {
@@ -566,9 +420,7 @@
                     osc.start(now);
                     osc.stop(now + 0.19);
                 }
-            } catch (e) {
-                // Abaikan jika browser memblokir autoplay audio
-            }
+            } catch (e) {}
         }
 
         // =========================================================================
@@ -592,9 +444,7 @@
         };
 
         function getActiveColor(t) {
-            if (state.expression === 'dance') {
-                return `hsl(${(t * 120) % 360}, 95%, 65%)`;
-            }
+            if (state.expression === 'dance') return `hsl(${(t * 120) % 360}, 95%, 65%)`;
             if (state.mode === 'listening') return '#34d399';
             if (state.mode === 'thinking') return '#fbbf24';
             return exprColorMap[state.expression] || '#38bdf8';
@@ -610,7 +460,6 @@
                 ? -6
                 : (state.trackCursor ? state.cursorY * 6 : Math.sin(t * 0.9) * 2);
 
-            // Sinkronkan indikator dagu & pipi merona
             if (chinPill) chinPill.setAttribute('stroke', color);
             faceBlush.setAttribute('opacity', state.blush.toFixed(2));
 
@@ -621,7 +470,6 @@
             let mouthSVG = '';
             let fxSVG = '';
 
-            // --- GAMBAR MATA ---
             const expr = state.expression;
             if (expr === 'happy' || expr === 'dance') {
                 const bounce = expr === 'dance' ? Math.sin(t * 10) * 3 : 0;
@@ -715,7 +563,6 @@
                     <path d="M${lx - 20} ${ey - 26} Q${lx} ${ey - 34} ${lx + 20} ${ey - 25}" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
                 `;
             } else {
-                // Normal / Nod / Thinking / Speaking / Listening
                 const ry = (20 * open).toFixed(1);
                 eyesSVG = `
                     <ellipse cx="${lx + lookX}" cy="${ey + lookY}" rx="19" ry="${ry}" fill="${color}"/>
@@ -729,26 +576,22 @@
                 `;
             }
 
-            // --- GAMBAR MULUT (Prioritaskan status speaking / listening / thinking) ---
             if (state.mode === 'speaking') {
                 const amp = 5 + Math.abs(Math.sin(t * 13) * Math.cos(t * 5.2)) * 16;
                 mouthSVG = `<rect x="${mx - 24}" y="${(my - amp * 0.5).toFixed(1)}" width="48" height="${amp.toFixed(1)}" rx="${(amp * 0.5).toFixed(1)}" fill="${color}"/>`;
             } else if (state.mode === 'listening') {
-                // Equalizer suara 5 batang
                 const bars = [-22, -11, 0, 11, 22].map((dx, i) => {
                     const h = 6 + Math.abs(Math.sin(t * 8 + i * 1.1)) * 16;
                     return `<rect x="${mx + dx - 3}" y="${(my - h / 2).toFixed(1)}" width="6" height="${h.toFixed(1)}" rx="3" fill="${color}"/>`;
                 }).join('');
                 mouthSVG = bars;
             } else if (state.mode === 'thinking') {
-                // 3 titik loading berpikir
                 const dots = [-16, 0, 16].map((dx, i) => {
                     const yOff = Math.sin(t * 6 - i * 0.9) * 4;
                     return `<circle cx="${mx + dx}" cy="${(my + yOff).toFixed(1)}" r="4.5" fill="${color}"/>`;
                 }).join('');
                 mouthSVG = dots;
             } else {
-                // Mulut mengikuti ekspresi aktif
                 if (expr === 'happy' || expr === 'dance') {
                     mouthSVG = `<path d="M${mx - 26} ${my - 4} Q${mx} ${my + 22} ${mx + 26} ${my - 4} Z" fill="${color}"/>`;
                 } else if (expr === 'laugh') {
@@ -790,50 +633,42 @@
         }
 
         // =========================================================================
-        // 3. KONTROL STATUS, EKSPRESI & BALON BICARA
+        // 3. STATUS, EKSPRESI & BALON BICARA AUTO-HIDE
         // =========================================================================
         function setExpression(expr) {
             state.expression = expr;
             state.blush = ['happy', 'laugh', 'love', 'wink', 'dance'].includes(expr) ? 0.9 : 0;
-
-            document.querySelectorAll('.expr-btn').forEach((btn) => {
-                const active = btn.dataset.expr === expr;
-                btn.classList.toggle('bg-sky-500/20', active);
-                btn.classList.toggle('border-sky-500/50', active);
-                btn.classList.toggle('bg-slate-800/80', !active);
-                btn.classList.toggle('border-slate-700', !active);
-            });
         }
 
-        function setAssistantMode(mode, customStatus) {
+        function setAssistantMode(mode) {
             state.mode = mode;
             listeningFx.classList.toggle('hidden', mode !== 'listening');
-
-            const meta = {
-                idle:      { label: 'Siaga · Hemat CPU', dot: 'bg-sky-400 shadow-[0_0_8px_#38bdf8]' },
-                listening: { label: 'Mendengarkan...', dot: 'bg-emerald-400 shadow-[0_0_10px_#34d399]' },
-                thinking:  { label: 'Sedang berpikir...', dot: 'bg-amber-400 shadow-[0_0_10px_#fbbf24]' },
-                speaking:  { label: 'Berbicara...', dot: 'bg-sky-300 shadow-[0_0_10px_#7dd3fc]' }
-            }[mode] || { label: 'Siaga', dot: 'bg-sky-400' };
-
-            statusDot.className = `w-2.5 h-2.5 rounded-full ${meta.dot}`;
-            statusText.textContent = customStatus || meta.label;
-
-            document.querySelectorAll('.state-btn').forEach((btn) => {
-                const active = btn.dataset.state === mode;
-                btn.classList.toggle('bg-sky-500/20', active);
-                btn.classList.toggle('border-sky-500/50', active);
-                btn.classList.toggle('bg-slate-800/80', !active);
-                btn.classList.toggle('border-slate-700', !active);
-            });
+            const dotClass = {
+                idle: 'bg-emerald-400',
+                listening: 'bg-emerald-300 animate-pulse',
+                thinking: 'bg-amber-400 animate-pulse',
+                speaking: 'bg-sky-400'
+            }[mode] || 'bg-emerald-400';
+            if (chatStatusDot) chatStatusDot.className = `w-2 h-2 rounded-full ${dotClass}`;
         }
 
-        function say(message, expr = null, durationMs = 3200) {
-            if (expr) setExpression(expr);
-            speechText.textContent = message;
-            speechBubble.classList.remove('speech-pop');
+        function showSpeechBubble(text, autoHideMs = 4200) {
+            speechText.textContent = text;
+            speechBubble.classList.remove('speech-hidden', 'speech-pop');
             void speechBubble.offsetWidth;
             speechBubble.classList.add('speech-pop');
+
+            if (state.bubbleHideTimer) clearTimeout(state.bubbleHideTimer);
+            if (autoHideMs > 0) {
+                state.bubbleHideTimer = setTimeout(() => {
+                    if (state.mode === 'idle') speechBubble.classList.add('speech-hidden');
+                }, autoHideMs);
+            }
+        }
+
+        function say(message, expr = null, durationMs = 3400) {
+            if (expr) setExpression(expr);
+            showSpeechBubble(message, durationMs + 1400);
 
             setAssistantMode('speaking');
             playRobotBeep(expr === 'happy' || expr === 'love' ? 'happy' : 'chirp');
@@ -842,30 +677,59 @@
             state.speakEndTimer = setTimeout(() => {
                 if (state.mode === 'speaking') {
                     setAssistantMode('idle');
+                    setExpression('normal');
                 }
             }, durationMs);
         }
 
         // =========================================================================
-        // 3B. INTEGRASI KOTAROMIYABI API & CHAT ACCORDION
+        // 4. INTEGRASI KOTAROMIYABI API & CHAT ACCORDION DI DAGU
         // =========================================================================
         const DEFAULT_KOTAROMIYABI_KEY = '';
         const kotaromiyabiKeyInput = document.getElementById('kotaromiyabi-key');
         const kotaromiyabiModelSelect = document.getElementById('kotaromiyabi-model');
         const kotaromiyabiModelBadge = document.getElementById('kotaromiyabi-model-badge');
+        const apiSettingsBar = document.getElementById('api-settings-bar');
         const apiStatusBadge = document.getElementById('api-status-badge');
 
         try {
             const savedKey = localStorage.getItem('kotaromiyabi_api_key');
             if (savedKey) kotaromiyabiKeyInput.value = savedKey;
+            const savedModel = localStorage.getItem('kotaromiyabi_model');
+            if (savedModel) {
+                kotaromiyabiModelSelect.value = savedModel;
+                kotaromiyabiModelBadge.textContent = savedModel.replace(/^deepseek/i, 'kotaromiyabi');
+            }
         } catch (e) {}
 
+        function saveApiConfig() {
+            const k = kotaromiyabiKeyInput.value.trim();
+            const m = kotaromiyabiModelSelect.value;
+            try {
+                localStorage.setItem('kotaromiyabi_api_key', k);
+                localStorage.setItem('kotaromiyabi_model', m);
+            } catch (e) {}
+            kotaromiyabiModelBadge.textContent = m.replace(/^deepseek/i, 'kotaromiyabi');
+            apiStatusBadge.textContent = k ? 'Tersimpan ✓' : 'Kosong';
+            setTimeout(() => { apiSettingsBar.classList.add('hidden'); }, 450);
+        }
+
+        document.getElementById('btn-toggle-api').addEventListener('click', (e) => {
+            e.stopPropagation();
+            apiSettingsBar.classList.toggle('hidden');
+            if (!apiSettingsBar.classList.contains('hidden')) {
+                kotaromiyabiKeyInput.focus();
+            }
+        });
+        document.getElementById('btn-save-api').addEventListener('click', saveApiConfig);
         kotaromiyabiKeyInput.addEventListener('change', () => {
             try { localStorage.setItem('kotaromiyabi_api_key', kotaromiyabiKeyInput.value.trim()); } catch (e) {}
-            apiStatusBadge.textContent = 'Tersimpan';
+            apiStatusBadge.textContent = 'Tersimpan ✓';
         });
         kotaromiyabiModelSelect.addEventListener('change', () => {
-            kotaromiyabiModelBadge.textContent = kotaromiyabiModelSelect.value.replace(/^deepseek/i, 'kotaromiyabi');
+            const m = kotaromiyabiModelSelect.value;
+            kotaromiyabiModelBadge.textContent = m.replace(/^deepseek/i, 'kotaromiyabi');
+            try { localStorage.setItem('kotaromiyabi_model', m); } catch (e) {}
         });
 
         const SYSTEM_PROMPT = `Kamu adalah Kotaromiyabi, asisten digital desktop yang ramah, cerdas, dan ringkas dalam bahasa Indonesia.
@@ -876,19 +740,26 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
 
         let chatHistory = [{ role: 'system', content: SYSTEM_PROMPT }];
 
-        function toggleChatAccordion(forceState) {
-            state.chatOpen = typeof forceState === 'boolean' ? forceState : !state.chatOpen;
-            chatAccordion.classList.toggle('open', state.chatOpen);
+        async function toggleChatAccordion(forceState) {
+            const nextState = typeof forceState === 'boolean' ? forceState : !state.chatOpen;
+            if (nextState === state.chatOpen) return;
+            state.chatOpen = nextState;
+
+            if (state.chatOpen) {
+                await syncTauriWindowSize();
+                chatAccordion.classList.add('open');
+                setTimeout(() => document.getElementById('chat-input').focus(), 200);
+            } else {
+                chatAccordion.classList.remove('open');
+                apiSettingsBar.classList.add('hidden');
+                setTimeout(() => syncTauriWindowSize(), 260);
+            }
+
             chinChevronGroup.setAttribute(
                 'transform',
                 `translate(210, 273) rotate(${state.chatOpen ? 180 : 0})`
             );
-            chinHint.classList.toggle('opacity-0', state.chatOpen);
             playRobotBeep(state.chatOpen ? 'chirp' : 'think');
-            syncTauriWindowSize();
-            if (state.chatOpen) {
-                setTimeout(() => document.getElementById('chat-input').focus(), 220);
-            }
         }
 
         function appendChatMessage(role, text) {
@@ -923,33 +794,25 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             const text = rawText.trim();
             if (!text || state.isRequesting) return;
 
-            if (!state.chatOpen) toggleChatAccordion(true);
+            if (!state.chatOpen) await toggleChatAccordion(true);
             appendChatMessage('user', text);
-
-            // Perintah lokal cepat untuk menyalakan Timer Fokus Pomodoro
-            const lower = text.toLowerCase();
-            if (lower === 'fokus' || lower === 'pomodoro' || lower.includes('mulai timer fokus')) {
-                startPomodoro();
-                const msg = 'Siap! Timer fokus 25 menit sudah kunyalakan. Semangat bekerja!';
-                appendChatMessage('assistant', msg);
-                say(msg, 'nod', 3800);
-                return;
-            }
 
             const apiKey = (kotaromiyabiKeyInput.value || DEFAULT_KOTAROMIYABI_KEY).trim();
             if (!apiKey) {
-                const msg = 'API Key belum diisi. Klik tombol "Tampilkan Panel" → tab "Asisten" lalu masukkan API Key kamu ya!';
+                apiSettingsBar.classList.remove('hidden');
+                kotaromiyabiKeyInput.focus();
+                const msg = 'API Key belum diisi. Masukkan API Key kamu di kolom ⚙ di atas ya!';
                 appendChatMessage('assistant', msg);
-                say('API Key belum diisi. Masukkan dulu di tab Asisten ya!', 'curious', 4200);
+                say('API Key belum diisi. Masukkan di kolom ⚙ ya!', 'curious', 3600);
                 return;
             }
-            const model = kotaromiyabiModelSelect.value || 'deepseek-chat';
 
+            const model = kotaromiyabiModelSelect.value || 'deepseek-chat';
             state.isRequesting = true;
-            setAssistantMode('thinking', 'Menghubungi Kotaromiyabi...');
+            setAssistantMode('thinking');
             apiStatusBadge.textContent = 'Memproses...';
             playRobotBeep('think');
-            speechText.textContent = 'Sedang berpikir...';
+            showSpeechBubble('Sedang berpikir...', 0);
 
             const loadingBubble = appendChatMessage('assistant', '⏳ Sedang mengetik...');
             chatHistory.push({ role: 'user', content: text });
@@ -986,114 +849,115 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
                 apiStatusBadge.textContent = 'Terhubung';
 
-                const speakDuration = Math.min(6500, Math.max(2600, cleanText.length * 42));
-                const shortBubble = cleanText.length > 140 ? cleanText.slice(0, 137) + '...' : cleanText;
+                const speakDuration = Math.min(6000, Math.max(2400, cleanText.length * 40));
+                const shortBubble = cleanText.length > 120 ? cleanText.slice(0, 117) + '...' : cleanText;
                 say(shortBubble, expr, speakDuration);
             } catch (err) {
                 apiStatusBadge.textContent = 'Gagal';
                 const errText = `Gagal terhubung ke Kotaromiyabi API (${err.message}). Pastikan koneksi internet & API key aktif.`;
                 loadingBubble.textContent = errText;
-                say('Ups! Koneksi ke Kotaromiyabi bermasalah. Cek pesan di kotak chat ya.', 'sad', 4200);
+                say('Ups! Koneksi ke Kotaromiyabi bermasalah. Cek kotak chat ya.', 'sad', 4000);
             } finally {
                 state.isRequesting = false;
             }
         }
 
         // =========================================================================
-        // 4. TIMER FOKUS (POMODORO) & CATATAN CEPAT
+        // 5. INTERAKSI: DRAG KEPALA KE MANA SAJA, KLIK DAGU, KLIK SAPA & MIKROFON
         // =========================================================================
-        let pomoSeconds = 25 * 60;
-        let pomoInterval = null;
-        const pomoDisplay = document.getElementById('pomo-display');
-        const btnPomoStart = document.getElementById('btn-pomo-start');
-
-        function updatePomoUI() {
-            const m = String(Math.floor(pomoSeconds / 60)).padStart(2, '0');
-            const s = String(pomoSeconds % 60).padStart(2, '0');
-            pomoDisplay.textContent = `${m}:${s}`;
-        }
-
-        function startPomodoro() {
-            if (pomoInterval) {
-                clearInterval(pomoInterval);
-                pomoInterval = null;
-                btnPomoStart.textContent = 'Lanjut';
-                return;
-            }
-            btnPomoStart.textContent = 'Jeda';
-            pomoInterval = setInterval(() => {
-                pomoSeconds--;
-                updatePomoUI();
-                if (pomoSeconds <= 0) {
-                    clearInterval(pomoInterval);
-                    pomoInterval = null;
-                    btnPomoStart.textContent = 'Mulai';
-                    pomoSeconds = 25 * 60;
-                    updatePomoUI();
-                    say('Waktu fokus 25 menit selesai! Saatnya istirahat sebentar.', 'happy', 5000);
-                }
-            }, 1000);
-        }
-
-        btnPomoStart.addEventListener('click', startPomodoro);
-        document.getElementById('btn-pomo-reset').addEventListener('click', () => {
-            if (pomoInterval) clearInterval(pomoInterval);
-            pomoInterval = null;
-            pomoSeconds = 25 * 60;
-            btnPomoStart.textContent = 'Mulai';
-            updatePomoUI();
-        });
-
-        // Catatan Cepat dengan penyimpanan lokal otomatis
-        const notesEl = document.getElementById('quick-notes');
-        const noteSavedEl = document.getElementById('note-saved');
-        let noteSaveTimer = null;
-        try {
-            notesEl.value = localStorage.getItem('kotaromiyabi_desktop_notes') || '';
-        } catch (e) {}
-        notesEl.addEventListener('input', () => {
-            try { localStorage.setItem('kotaromiyabi_desktop_notes', notesEl.value); } catch (e) {}
-            noteSavedEl.classList.remove('opacity-0');
-            if (noteSaveTimer) clearTimeout(noteSaveTimer);
-            noteSaveTimer = setTimeout(() => noteSavedEl.classList.add('opacity-0'), 1400);
-        });
-
-        // =========================================================================
-        // 5. EVENT LISTENERS UI, DAGU ACCORDION, MIKROFON & MODE WIDGET
-        // =========================================================================
-        // Pelacakan kursor ringan
         window.addEventListener('mousemove', (e) => {
             state.cursorX = (e.clientX / window.innerWidth) * 2 - 1;
             state.cursorY = (e.clientY / window.innerHeight) * 2 - 1;
         });
 
-        // Klik dagu robot -> Buka / Tutup Chat Accordion
-        document.getElementById('chin-trigger').addEventListener('click', (e) => {
+        // Klik dagu -> Buka / Tutup Chat Accordion
+        const chinTrigger = document.getElementById('chin-trigger');
+        chinTrigger.addEventListener('mousedown', (e) => e.stopPropagation());
+        chinTrigger.addEventListener('click', (e) => {
             e.stopPropagation();
             toggleChatAccordion();
         });
 
-        document.getElementById('btn-close-accordion').addEventListener('click', () => {
+        document.getElementById('btn-close-accordion').addEventListener('click', (e) => {
+            e.stopPropagation();
             toggleChatAccordion(false);
         });
 
-        document.getElementById('btn-clear-chat').addEventListener('click', () => {
+        document.getElementById('btn-clear-chat').addEventListener('click', (e) => {
+            e.stopPropagation();
             chatHistory = [{ role: 'system', content: SYSTEM_PROMPT }];
             chatMessagesEl.innerHTML = '';
             appendChatMessage('assistant', 'Riwayat chat dibersihkan! Siap untuk obrolan baru.');
             playRobotBeep('chirp');
         });
 
-        // Klik / elus kepala Kotaromiyabi (selain area dagu)
+        // Toggle suara efek robot
+        document.getElementById('btn-sound').addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.soundEnabled = !state.soundEnabled;
+            document.getElementById('sound-icon').textContent = state.soundEnabled ? '🔊' : '🔇';
+            if (state.soundEnabled) playRobotBeep('chirp');
+        });
+
+        // Drag kepala bot ke mana saja di desktop (threshold 4px agar klik sapa tetap jalan)
+        let dragOrigin = null;
+        let dragStarted = false;
+        let suppressNextClick = false;
+
+        robotWrapper.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            if (e.target.closest('#chin-trigger') || e.target.closest('button')) return;
+            dragOrigin = { x: e.screenX, y: e.screenY };
+            dragStarted = false;
+            robotWrapper.classList.add('dragging');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!dragOrigin || dragStarted) return;
+            if ((e.buttons & 1) === 0) {
+                dragOrigin = null;
+                robotWrapper.classList.remove('dragging');
+                return;
+            }
+            const dist = Math.hypot(e.screenX - dragOrigin.x, e.screenY - dragOrigin.y);
+            if (dist >= 4) {
+                dragStarted = true;
+                suppressNextClick = true;
+                dragOrigin = null;
+                robotWrapper.classList.remove('dragging');
+                if (state.isTauri && tauriWindow) {
+                    tauriWindow.startDragging().catch(() => {});
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            dragOrigin = null;
+            dragStarted = false;
+            robotWrapper.classList.remove('dragging');
+        });
+
+        window.addEventListener('blur', () => {
+            dragOrigin = null;
+            dragStarted = false;
+            robotWrapper.classList.remove('dragging');
+        });
+
+        // Klik kepala Kotaromiyabi (hanya bila bukan habis drag)
         const petReplies = [
-            { text: 'Hehe, geli! Klik daguku kalau mau ngobrol dengan Kotaromiyabi ya!', expr: 'happy' },
+            { text: 'Hehe, geli! Klik daguku kalau mau ngobrol ya!', expr: 'happy' },
             { text: 'Halo bos! Aku siap membantu pekerjaanmu.', expr: 'wink' },
             { text: 'Terima kasih sudah menyapaku!', expr: 'love' },
             { text: 'Antenaku menangkap sinyal semangat hari ini!', expr: 'cool' }
         ];
-        document.getElementById('robot-wrapper').addEventListener('click', () => {
+        robotWrapper.addEventListener('click', (e) => {
+            if (e.target.closest('#chin-trigger') || e.target.closest('button')) return;
+            if (suppressNextClick) {
+                suppressNextClick = false;
+                return;
+            }
             const pick = petReplies[Math.floor(Math.random() * petReplies.length)];
-            say(pick.text, pick.expr, 3000);
+            say(pick.text, pick.expr, 2800);
         });
 
         // Form Chat & Prompt Cepat
@@ -1106,12 +970,10 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
         });
 
         document.querySelectorAll('.prompt-chip').forEach((chip) => {
-            chip.addEventListener('click', () => {
-                handleUserCommand(chip.dataset.prompt);
-            });
+            chip.addEventListener('click', () => handleUserCommand(chip.dataset.prompt));
         });
 
-        // Tombol Mikrofon (Web Speech API dengan fallback simulasi listening)
+        // Tombol Mikrofon (Web Speech API)
         const btnMic = document.getElementById('btn-mic');
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         let recognition = null;
@@ -1119,29 +981,20 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             recognition = new SpeechRecognition();
             recognition.lang = 'id-ID';
             recognition.interimResults = false;
-            recognition.onresult = (e) => {
-                const transcript = e.results[0][0].transcript;
-                handleUserCommand(transcript);
-            };
-            recognition.onerror = () => {
-                setAssistantMode('idle');
-            };
-            recognition.onend = () => {
-                if (state.mode === 'listening') setAssistantMode('idle');
-            };
+            recognition.onresult = (e) => handleUserCommand(e.results[0][0].transcript);
+            recognition.onerror = () => setAssistantMode('idle');
+            recognition.onend = () => { if (state.mode === 'listening') setAssistantMode('idle'); };
         }
 
         btnMic.addEventListener('click', () => {
             if (state.mode === 'listening') {
-                if (recognition) {
-                    try { recognition.stop(); } catch (e) {}
-                }
+                if (recognition) { try { recognition.stop(); } catch (e) {} }
                 setAssistantMode('idle');
                 return;
             }
             setAssistantMode('listening');
             playRobotBeep('listen');
-            speechText.textContent = 'Aku sedang mendengarkan... silakan berbicara!';
+            showSpeechBubble('Aku sedang mendengarkan... silakan bicara!', 0);
 
             if (recognition) {
                 try {
@@ -1152,97 +1005,19 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             } else {
                 setTimeout(() => {
                     if (state.mode === 'listening') {
-                        say('Mikrofon suara belum didukung browser ini, silakan ketik di kotak chat ya!', 'curious', 3600);
+                        say('Mikrofon suara belum didukung di sini, ketik di kotak chat ya!', 'curious', 3400);
                     }
-                }, 2200);
+                }, 2000);
             }
         });
 
-        // Tab Switcher
-        document.querySelectorAll('.tab-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const target = btn.dataset.tab;
-                document.querySelectorAll('.tab-btn').forEach((b) => {
-                    b.classList.remove('bg-sky-500', 'text-slate-950');
-                    b.classList.add('text-slate-400');
-                });
-                btn.classList.add('bg-sky-500', 'text-slate-950');
-                btn.classList.remove('text-slate-400');
-
-                document.querySelectorAll('.tab-content').forEach((c) => c.classList.add('hidden'));
-                document.getElementById('tab-' + target).classList.remove('hidden');
-            });
-        });
-
-        // Tombol Status & Ekspresi
-        document.querySelectorAll('.state-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const m = btn.dataset.state;
-                setAssistantMode(m);
-                playRobotBeep(m === 'listening' ? 'listen' : (m === 'thinking' ? 'think' : 'chirp'));
-            });
-        });
-
-        document.querySelectorAll('.expr-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                setAssistantMode('idle');
-                setExpression(btn.dataset.expr);
-                playRobotBeep('chirp');
-            });
-        });
-
-        // Checkbox Pengaturan Performa & Interaksi
-        document.getElementById('opt-cursor').addEventListener('change', (e) => {
-            state.trackCursor = e.target.checked;
-        });
-        document.getElementById('opt-bubble').addEventListener('change', (e) => {
-            state.showBubble = e.target.checked;
-            speechBubble.classList.toggle('hidden', !state.showBubble);
-        });
-        document.getElementById('opt-eco').addEventListener('change', (e) => {
-            state.ecoMode = e.target.checked;
-            statusText.textContent = state.ecoMode ? 'Siaga · Eco 30 FPS' : 'Siaga · Hemat CPU';
-        });
-
-        // Toggle Suara Robot
-        document.getElementById('btn-sound').addEventListener('click', () => {
-            state.soundEnabled = !state.soundEnabled;
-            document.getElementById('sound-icon').textContent = state.soundEnabled ? '🔊' : '🔇';
-            if (state.soundEnabled) playRobotBeep('chirp');
-        });
-
-        // Ganti Tema Latar (Gelap -> Terang -> Chroma Key Hijau -> Transparan)
-        const themes = [
-            { cls: 'theme-dark', icon: '🌙' },
-            { cls: 'theme-light', icon: '☀️' },
-            { cls: 'theme-chroma', icon: '🟩' },
-            { cls: 'theme-transparent', icon: '🪟' }
-        ];
-        function applyTheme(idx) {
-            themes.forEach((th) => document.body.classList.remove(th.cls));
-            state.themeIdx = idx % themes.length;
-            document.body.classList.add(themes[state.themeIdx].cls);
-            document.getElementById('theme-icon').textContent = themes[state.themeIdx].icon;
-        }
-        document.getElementById('btn-theme').addEventListener('click', () => {
-            applyTheme(state.themeIdx + 1);
-        });
-
-        // Mode Widget Mini (Sembunyikan panel samping agar sangat ringkas di sudut layar)
-        const sidePanel = document.getElementById('side-panel');
-        function setWidgetMode(enabled) {
-            state.widgetMode = enabled;
-            sidePanel.classList.toggle('hidden', state.widgetMode);
-            document.getElementById('widget-label').textContent = state.widgetMode ? 'Tampilkan Panel' : 'Mode Widget';
-            document.getElementById('widget-icon').textContent = state.widgetMode ? '◧' : '🗗';
-            syncTauriWindowSize();
-        }
-        document.getElementById('btn-widget-mode').addEventListener('click', () => {
-            setWidgetMode(!state.widgetMode);
+        // Esc untuk menutup chat accordion
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && state.chatOpen) toggleChatAccordion(false);
         });
 
         // =========================================================================
-        // 5B. INTEGRASI DESKTOP MELAYANG TAURI v2 (ALWAYS-ON-TOP, DRAG & RESIZE)
+        // 6. INTEGRASI DESKTOP MELAYANG TAURI v2 (TRANSPARAN, ALWAYS-ON-TOP, DRAG)
         // =========================================================================
         let tauriWindow = null;
 
@@ -1251,16 +1026,12 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             try {
                 const LogicalSize = window.__TAURI__.dpi?.LogicalSize || window.__TAURI__.window?.LogicalSize;
                 if (!LogicalSize) return;
-                if (!state.widgetMode) {
-                    await tauriWindow.setSize(new LogicalSize(860, 620));
-                } else if (state.chatOpen) {
-                    await tauriWindow.setSize(new LogicalSize(420, 660));
+                if (state.chatOpen) {
+                    await tauriWindow.setSize(new LogicalSize(360, 610));
                 } else {
-                    await tauriWindow.setSize(new LogicalSize(380, 365));
+                    await tauriWindow.setSize(new LogicalSize(320, 275));
                 }
-            } catch (e) {
-                // Abaikan jika izin resize belum aktif
-            }
+            } catch (e) {}
         }
 
         function initTauriDesktop() {
@@ -1268,40 +1039,35 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             try {
                 state.isTauri = true;
                 tauriWindow = window.__TAURI__.window.getCurrentWindow();
-
-                // Otomatis masuk ke mode melayang transparan & ringkas saat dibuka sebagai aplikasi desktop
-                applyTheme(3); // theme-transparent
-                setWidgetMode(true);
                 tauriWindow.setAlwaysOnTop(true).catch(() => {});
 
-                // Tampilkan tombol Pin & Tutup khusus aplikasi desktop
                 const btnPin = document.getElementById('btn-pin');
                 const btnClose = document.getElementById('btn-close-app');
-                const dragHandle = document.getElementById('status-drag-handle');
                 btnPin.classList.remove('hidden');
                 btnClose.classList.remove('hidden');
-                dragHandle.classList.add('cursor-move');
 
-                // Drag jendela saat menahan klik kiri pada badge status
-                dragHandle.addEventListener('mousedown', (e) => {
-                    if (e.button === 0) tauriWindow.startDragging().catch(() => {});
+                // Drag juga lewat header chat accordion saat chat terbuka
+                document.getElementById('chat-drag-header').addEventListener('mousedown', (e) => {
+                    if (e.button === 0 && !e.target.closest('button')) {
+                        tauriWindow.startDragging().catch(() => {});
+                    }
                 });
 
-                // Toggle Always-on-Top (Pin)
-                btnPin.addEventListener('click', async () => {
+                btnPin.addEventListener('click', async (e) => {
+                    e.stopPropagation();
                     state.alwaysOnTop = !state.alwaysOnTop;
                     try {
                         await tauriWindow.setAlwaysOnTop(state.alwaysOnTop);
-                        btnPin.classList.toggle('bg-sky-500/25', state.alwaysOnTop);
+                        btnPin.classList.toggle('bg-sky-500/30', state.alwaysOnTop);
                         btnPin.classList.toggle('border-sky-400/60', state.alwaysOnTop);
-                        btnPin.classList.toggle('bg-slate-900/80', !state.alwaysOnTop);
-                        btnPin.classList.toggle('border-slate-700/60', !state.alwaysOnTop);
+                        btnPin.classList.toggle('bg-slate-900/85', !state.alwaysOnTop);
+                        btnPin.classList.toggle('border-slate-700/70', !state.alwaysOnTop);
                         document.getElementById('pin-icon').textContent = state.alwaysOnTop ? '📌' : '📍';
                     } catch (e) {}
                 });
 
-                // Tombol tutup aplikasi desktop
-                btnClose.addEventListener('click', () => {
+                btnClose.addEventListener('click', (e) => {
+                    e.stopPropagation();
                     tauriWindow.close().catch(() => {});
                 });
 
@@ -1312,32 +1078,25 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
         }
 
         // =========================================================================
-        // 6. ANIMATION LOOP RINGAN (REQUESTANIMATIONFRAME + OPSIONAL 30 FPS ECO)
+        // 7. ANIMATION LOOP RINGAN (REQUESTANIMATIONFRAME)
         // =========================================================================
         let lastFrameTime = performance.now();
-        let fpsFrames = 0;
-        let fpsLast = performance.now();
         const startTime = performance.now();
 
         function animate(now) {
             requestAnimationFrame(animate);
 
             const elapsedMs = now - lastFrameTime;
-            // Jika mode hemat daya aktif, batasi ke ~30 FPS agar CPU makin adem
-            if (state.ecoMode && elapsedMs < 32) return;
-
             const dt = Math.min(elapsedMs / 1000, 0.06);
             lastFrameTime = now;
             const t = (now - startTime) / 1000;
 
-            // 1. Hitung Target Gerakan Kepala & Antena
             let targetX = state.trackCursor ? state.cursorX * 14 : Math.sin(t * 0.7) * 8;
             let targetY = Math.sin(t * 2.1) * 5.5 + (state.trackCursor ? state.cursorY * 6 : 0);
             let targetRot = state.trackCursor ? state.cursorX * 6 : Math.sin(t * 0.6) * 3;
             let targetAntL = Math.sin(t * 2.4) * 9;
             let targetAntR = -Math.sin(t * 2.4 + 0.5) * 9;
 
-            // Modifikasi gerak sesuai Ekspresi / Mode
             if (state.expression === 'happy') {
                 targetY = -6 + Math.abs(Math.sin(t * 6.5)) * -8;
                 targetRot = Math.sin(t * 3.5) * 6;
@@ -1395,7 +1154,6 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 targetAntR = 12;
             }
 
-            // 2. Interpolasi Halus (Damping)
             const lerp = Math.min(1, dt * 8.5);
             state.headX += (targetX - state.headX) * lerp;
             state.headY += (targetY - state.headY) * lerp;
@@ -1403,7 +1161,6 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             state.antL += (targetAntL - state.antL) * lerp;
             state.antR += (targetAntR - state.antR) * lerp;
 
-            // 3. Logika Kedipan Mata Otomatis
             const blinkable = ['normal', 'curious', 'sad', 'cool', 'nod'];
             if (!state.isBlinking && blinkable.includes(state.expression)) {
                 state.nextBlink -= dt;
@@ -1424,7 +1181,6 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 state.blinkVal = 0;
             }
 
-            // 4. Terapkan Transformasi ke Elemen SVG (Kepala & Antena saja)
             headGroup.setAttribute(
                 'transform',
                 `translate(${state.headX.toFixed(2)}, ${state.headY.toFixed(2)}) rotate(${state.headRot.toFixed(2)}, 210, 195)`
@@ -1432,30 +1188,20 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             antennaLeft.setAttribute('transform', `translate(110, 128) rotate(${state.antL.toFixed(2)})`);
             antennaRight.setAttribute('transform', `translate(310, 128) rotate(${state.antR.toFixed(2)})`);
 
-            // Skala bayangan melayang mengikuti gerakan vertikal kepala
             const shadowRx = 82 - state.headY * 0.45;
             floorShadow.setAttribute('rx', shadowRx.toFixed(1));
             floorShadow.setAttribute('cx', (210 + state.headX * 0.5).toFixed(1));
 
-            // 5. Render Wajah OLED
             renderFace(t);
-
-            // 6. Hitung & Tampilkan FPS
-            fpsFrames++;
-            if (now - fpsLast >= 600) {
-                const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
-                const fpsBadge = document.getElementById('fps-badge');
-                if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
-                fpsFrames = 0;
-                fpsLast = now;
-            }
         }
 
-        // Mulai animasi setelah halaman siap
         window.onload = function () {
-            updatePomoUI();
             initTauriDesktop();
             requestAnimationFrame(animate);
+            // Sembunyikan balon pembuka setelah 5 detik agar hanya kepala bot yang terlihat
+            state.bubbleHideTimer = setTimeout(() => {
+                if (state.mode === 'idle') speechBubble.classList.add('speech-hidden');
+            }, 5000);
         };
     </script>
 </body>

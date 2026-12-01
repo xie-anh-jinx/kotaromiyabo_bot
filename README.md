@@ -52,10 +52,9 @@ Hasil installer tersedia di `src-tauri/target/release/bundle/`.
 
 ## Cara Menggunakan Saat Melayang di Desktop
 
-- **Pindahkan posisi robot:** Klik dan tahan badge **"Kotaromiyabi 2D Lite"** di kiri atas lalu geser ke posisi layar mana saja.
-- **Buka/tutup chat Kotaromiyabi:** Klik **dagu robot** (ikon panah `⌄`) — tinggi jendela otomatis menyesuaikan (`380×365` ↔ `420×660`).
-- **Tampilkan/sembunyikan Panel Kontrol (Status, 14 Ekspresi, API Key, Pomodoro, Catatan):** Klik tombol **Mode Widget / Tampilkan Panel** (`860×620`).
-- **Pin Always-on-Top:** Klik tombol **📌** di kanan atas.
-- **Ganti Latar / Suara / Tutup:** Klik **🌙/🪟**, **🔊**, atau **✕** di kanan atas.
+- **Pindahkan posisi robot ke mana saja:** Klik, tahan, dan geser langsung pada **kepala robot** (atau pada header chat saat terbuka).
+- **Buka/tutup chat Kotaromiyabi:** Klik **dagu robot** (ikon panah `⌄`) — jendela otomatis menyesuaikan (`320×275` ↔ `360×610`).
+- **Atur API Key & Model:** Klik ikon **⚙** di pojok kanan header chat.
+- **Pin Always-on-Top / Suara / Tutup:** Arahkan kursor ke kepala robot agar tombol mini **🔊**, **📌**, dan **✕** muncul.
 
 > **Catatan Linux Wayland:** Jika *always-on-top* dibatasi oleh compositor Wayland, jalankan dengan `GDK_BACKEND=x11 npm run tauri dev`.
