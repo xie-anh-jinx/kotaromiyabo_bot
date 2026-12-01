@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kotaromiyabi — Asisten Digital Desktop (Animasi 2D Ringan)</title>
+    <!-- Tailwind CSS untuk UI modern & responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Tema latar yang bisa diganti (Dark, Light, Chroma Green untuk overlay) */
+        body.theme-dark {
+            background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b1120 75%);
+            color: #f8fafc;
+        }
+        body.theme-light {
+            background: radial-gradient(circle at 50% 35%, #f8fafc 0%, #dbeafe 85%);
+            color: #0f172a;
+        }
+        body.theme-chroma {
+            background: #00b140;
+            color: #ffffff;
+        }
+        /* Latar transparan penuh untuk mode melayang Tauri */
+        body.theme-transparent {
+            background: transparent !important;
+            color: #f8fafc;
+        }
+
+        /* Animasi lembut untuk gelombang suara listening */
+        @keyframes pulseRing {
+            0% { transform: scale(0.88); opacity: 0.7; }
+            100% { transform: scale(1.22); opacity: 0; }
+        }
+        .listening-ring {
+            animation: pulseRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        }
+        .listening-ring-delay {
+            animation: pulseRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.55s infinite;
+        }
+
+        /* Animasi balon dialog muncul */
+        @keyframes popIn {
+            0% { opacity: 0; transform: translateY(8px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .speech-pop {
+            animation: popIn 0.25s ease-out forwards;
+        }
+
+        /* Custom scrollbar tipis */
+        .thin-scroll::-webkit-scrollbar { width: 5px; }
+        .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+        .thin-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 999px;
+        }
+
+        /* Animasi Accordion Chat saat dagu diklik */
+        .chat-accordion {
+            max-height: 0;
+            opacity: 0;
+            transform: translateY(-10px) scale(0.98);
+            overflow: hidden;
+            pointer-events: none;
+            transition: max-height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.28s ease,
+                        transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .chat-accordion.open {
+            max-height: 360px;
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+
+        /* Area interaksi dagu robot */
+        #chin-trigger {
+            cursor: pointer;
+            transition: filter 0.2s ease;
+        }
+        #chin-trigger:hover #chin-pill {
+            fill: #38bdf8;
+            opacity: 0.95;
+        }
+    </style>
+</head>
+<body class="theme-dark select-none transition-colors duration-300">
+
+    <!-- Container Utama -->
+    <div id="app-shell" class="relative w-full h-full flex flex-col lg:flex-row items-center justify-center p-3 sm:p-5 gap-4">
+
+        <!-- Bar Atas (Quick Controls & Mode Widget) -->
+        <header id="top-bar" class="fixed top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
+            <!-- Status Badge (Sekaligus area drag jendela saat berjalan di Tauri) -->
+            <div id="status-drag-handle" data-tauri-drag-region title="Geser untuk memindahkan posisi robot di desktop" class="pointer-events-auto flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 text-slate-100 rounded-2xl px-3.5 py-2 shadow-lg">
+                <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] pointer-events-none"></span>
+                <div class="leading-tight pointer-events-none">
+                    <div class="text-xs sm:text-sm font-bold tracking-tight">Kotaromiyabi <span class="text-sky-400 font-medium text-[11px]">2D Lite</span></div>
+                    <div id="status-text" class="text-[10px] text-slate-400">Siaga · Hemat CPU</div>
+                </div>
+            </div>
+
+            <!-- Tombol Cepat Kanan Atas -->
+            <div class="pointer-events-auto flex items-center gap-1.5">
+                <button id="btn-pin" title="Selalu di Atas (Always-on-Top)" class="hidden px-2.5 py-2 rounded-xl text-xs font-medium bg-sky-500/25 hover:bg-sky-500/35 backdrop-blur-md border border-sky-400/60 text-sky-200 shadow-lg transition flex items-center gap-1">
+                    <span id="pin-icon">📌</span>
+                </button>
+                <button id="btn-sound" title="Suara Efek Robot" class="px-2.5 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-700/60 text-slate-200 shadow-lg transition flex items-center gap-1.5">
+                    <span id="sound-icon">🔊</span>
+                    <span class="hidden sm:inline">Suara</span>
+                </button>
+                <button id="btn-theme" title="Ganti Latar (Gelap / Terang / Chroma / Transparan)" class="px-2.5 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-700/60 text-slate-200 shadow-lg transition flex items-center gap-1.5">
+                    <span id="theme-icon">🌙</span>
+                    <span class="hidden sm:inline">Latar</span>
+                </button>
+                <button id="btn-widget-mode" title="Mode Widget Mini untuk Pojok Layar Laptop" class="px-3 py-2 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-lg transition flex items-center gap-1.5">
+                    <span id="widget-icon">🗗</span>
+                    <span id="widget-label">Mode Widget</span>
+                </button>
+                <button id="btn-close-app" title="Tutup Aplikasi Desktop" class="hidden px-2.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/85 hover:bg-rose-500 text-white shadow-lg transition">
+                    ✕
+                </button>
+            </div>
+        </header>
+
+        <!-- AREA KARAKTER ANIMASI KOTAROMIYABI (Tengah / Kiri) -->
+        <main id="stage-area" class="relative flex-1 w-full h-full flex flex-col items-center justify-center pt-12 pb-4 overflow-y-auto thin-scroll">
+
+            <!-- Balon Dialog Asisten -->
+            <div id="speech-bubble" class="speech-pop mb-2 max-w-xs sm:max-w-md px-4 py-2.5 rounded-2xl bg-slate-900/88 backdrop-blur-md border border-sky-500/40 text-slate-100 text-xs sm:text-sm text-center shadow-xl relative transition-all duration-300">
+                <span id="speech-text">Halo! Klik daguku untuk membuka kotak chat Kotaromiyabi, atau klik kepalaku untuk menyapa!</span>
+                <div class="w-3 h-3 bg-slate-900/90 border-r border-b border-sky-500/40 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2"></div>
+            </div>
+
+            <!-- Wrapper SVG Kepala Robot + Aura Status -->
+            <div id="robot-wrapper" class="relative w-64 h-48 sm:w-80 sm:h-60 md:w-96 md:h-72 flex items-center justify-center cursor-pointer flex-shrink-0" title="Klik kepala untuk menyapa · Klik dagu untuk buka/tutup chat">
+                <!-- Efek Cincin Mendengarkan (Listening) -->
+                <div id="listening-fx" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div class="w-52 h-52 sm:w-64 sm:h-64 rounded-full border-2 border-emerald-400/70 listening-ring"></div>
+                    <div class="w-52 h-52 sm:w-64 sm:h-64 rounded-full border-2 border-sky-400/60 listening-ring-delay absolute"></div>
+                </div>
+
+                <!-- SVG Vektor Kepala Kotaromiyabi 2D Ringan (Head-Only + Dagu Accordion) -->
+                <svg id="kotaromiyabi-svg" viewBox="0 0 420 315" class="w-full h-full overflow-visible drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]">
+                    <defs>
+                        <!-- Gradien Cangkang Putih ABS -->
+                        <linearGradient id="absWhite" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#ffffff"/>
+                            <stop offset="55%" stop-color="#e2e8f0"/>
+                            <stop offset="100%" stop-color="#cbd5e1"/>
+                        </linearGradient>
+                        <!-- Gradien Visor Hitam Glossy -->
+                        <linearGradient id="visorGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#0f172a"/>
+                            <stop offset="45%" stop-color="#020617"/>
+                            <stop offset="100%" stop-color="#111827"/>
+                        </linearGradient>
+                        <!-- Kilau kaca visor -->
+                        <linearGradient id="visorShine" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+                            <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                        </linearGradient>
+                        <!-- Gradien Logam Aluminium / Steel -->
+                        <linearGradient id="metalGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stop-color="#475569"/>
+                            <stop offset="50%" stop-color="#cbd5e1"/>
+                            <stop offset="100%" stop-color="#334155"/>
+                        </linearGradient>
+                        <!-- Efek Glow OLED Mata & Mulut -->
+                        <filter id="oledGlow" x="-30%" y="-30%" width="160%" height="160%">
+                            <feGaussianBlur stdDeviation="4.5" result="blur"/>
+                            <feMerge>
+                                <feMergeNode in="blur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                        <!-- Clip Path area dalam visor -->
+                        <clipPath id="visorClip">
+                            <rect x="96" y="136" width="228" height="122" rx="54"/>
+                        </clipPath>
+                    </defs>
+
+                    <!-- Bayangan Melayang Dinamis di Bawah Kepala -->
+                    <ellipse id="floor-shadow" cx="210" cy="302" rx="82" ry="11" fill="#000000" opacity="0.32"/>
+
+                    <!-- GRUP KEPALA (Translasi & Rotasi Halus, Tanpa Badan) -->
+                    <g id="head-group" transform="translate(0, 0)">
+
+                        <!-- ANTENA KIRI -->
+                        <g id="antenna-left" transform="translate(110, 128) rotate(0)">
+                            <ellipse cx="0" cy="0" rx="11" ry="8" fill="#1e293b"/>
+                            <path d="M0 -4 Q-16 -44 -22 -84" fill="none" stroke="url(#metalGrad)" stroke-width="6.5" stroke-linecap="round"/>
+                            <circle cx="-22" cy="-86" r="11" fill="#f97316"/>
+                            <circle cx="-25" cy="-90" r="3.5" fill="#ffedd5" opacity="0.7"/>
+                        </g>
+
+                        <!-- ANTENA KANAN -->
+                        <g id="antenna-right" transform="translate(310, 128) rotate(0)">
+                            <ellipse cx="0" cy="0" rx="11" ry="8" fill="#1e293b"/>
+                            <path d="M0 -4 Q16 -44 22 -84" fill="none" stroke="url(#metalGrad)" stroke-width="6.5" stroke-linecap="round"/>
+                            <circle cx="22" cy="-86" r="11" fill="#f97316"/>
+                            <circle cx="19" cy="-90" r="3.5" fill="#ffedd5" opacity="0.7"/>
+                        </g>
+
+                        <!-- CANGKANG KEPALA KAPSUL PUTIH -->
+                        <rect x="76" y="108" width="268" height="174" rx="84" fill="url(#absWhite)" stroke="#cbd5e1" stroke-width="2"/>
+                        <!-- Highlight Atas Kepala -->
+                        <path d="M140 120 Q210 110 280 120" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+
+                        <!-- 4 Titik Mic Array Atas -->
+                        <g fill="#64748b" opacity="0.55">
+                            <circle cx="182" cy="116" r="2.2"/>
+                            <circle cx="200" cy="114" r="2.2"/>
+                            <circle cx="220" cy="114" r="2.2"/>
+                            <circle cx="238" cy="116" r="2.2"/>
+                        </g>
+
+                        <!-- VISOR HITAM GLOSSY -->
+                        <rect x="94" y="134" width="232" height="126" rx="56" fill="url(#visorGrad)" stroke="#334155" stroke-width="3"/>
+
+                        <!-- Kilau Kaca Atas Visor -->
+                        <path d="M126 142 L294 142 C308 142 316 154 316 168 C264 178 156 178 104 168 C104 154 112 142 126 142 Z" fill="url(#visorShine)"/>
+
+                        <!-- Kamera Wide-Angle Kecil (Sony IMX708) di Atas Tengah Visor -->
+                        <g transform="translate(210, 146)">
+                            <circle cx="0" cy="0" r="6.5" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+                            <circle cx="0" cy="0" r="3.5" fill="#0c4a6e"/>
+                            <circle cx="-1.2" cy="-1.2" r="1.2" fill="#7dd3fc" opacity="0.9"/>
+                        </g>
+
+                        <!-- LAYAR WAJAH OLED (MATA, PIPI, MULUT, EFEK) -->
+                        <g id="face-oled" clip-path="url(#visorClip)" filter="url(#oledGlow)">
+                            <!-- Pipi Merona (Blush) -->
+                            <g id="face-blush" opacity="0">
+                                <ellipse cx="132" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
+                                <ellipse cx="288" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
+                            </g>
+
+                            <!-- Kontainer Dinamis Mata Kiri, Mata Kanan, Mulut & Efek Tambahan -->
+                            <g id="eyes-layer"></g>
+                            <g id="mouth-layer"></g>
+                            <g id="fx-layer"></g>
+                        </g>
+
+                        <!-- AREA DAGU INTERAKTIF (KLIK UNTUK BUKA/TUTUP CHAT ACCORDION) -->
+                        <g id="chin-trigger" role="button" aria-label="Buka atau tutup chat">
+                            <title>Klik dagu Kotaromiyabi untuk buka/tutup chat Kotaromiyabi</title>
+                            <!-- Hitbox luas yang nyaman diklik/tap di area dagu -->
+                            <rect x="148" y="256" width="124" height="34" rx="17" fill="transparent"/>
+                            <!-- Indikator LED/Tombol halus pada dagu -->
+                            <rect id="chin-pill" x="178" y="266" width="64" height="14" rx="7" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" opacity="0.92"/>
+                            <!-- Ikon Chevron Accordion -->
+                            <g id="chin-chevron-group" transform="translate(210, 273) rotate(0)">
+                                <path d="M-6 -2 L0 3 L6 -2" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </g>
+                        </g>
+                    </g>
+                </svg>
+            </div>
+
+            <!-- Petunjuk singkat klik dagu -->
+            <div id="chin-hint" class="text-[11px] text-slate-400/90 mt-0.5 mb-1 flex items-center gap-1.5 transition-opacity">
+                <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
+                <span>Klik dagu Kotaromiyabi untuk membuka / menutup chat Kotaromiyabi</span>
+            </div>
+
+            <!-- CHAT ACCORDION (Muncul halus saat dagu robot diklik) -->
+            <div id="chat-accordion" class="chat-accordion w-full max-w-md px-2 z-20">
+                <div class="bg-slate-900/92 backdrop-blur-xl border border-sky-500/35 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+                    <!-- Header Accordion Chat -->
+                    <div class="flex items-center justify-between px-3 py-2 bg-slate-950/70 border-b border-slate-800/80">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <span class="text-xs font-semibold text-slate-200">Chat Kotaromiyabi AI</span>
+                            <span id="kotaromiyabi-model-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">kotaromiyabi-chat</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button type="button" id="btn-clear-chat" title="Bersihkan Riwayat Chat" class="px-2 py-1 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition">Hapus</button>
+                            <button type="button" id="btn-close-accordion" title="Tutup Chat" class="px-2 py-1 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition">✕</button>
+                        </div>
+                    </div>
+
+                    <!-- Riwayat Pesan Chat -->
+                    <div id="chat-messages" class="max-h-44 overflow-y-auto thin-scroll p-2.5 space-y-2 text-xs">
+                        <div class="flex justify-start">
+                            <div class="bg-slate-800/90 border border-slate-700/70 text-slate-200 rounded-2xl rounded-tl-sm px-3 py-2 max-w-[85%] leading-relaxed">
+                                Hai! Aku sudah terhubung dengan <strong>Kotaromiyabi AI</strong>. Tanyakan apa saja padaku!
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Form Input Chat -->
+                    <form id="chat-form" class="flex items-center gap-1.5 p-2 bg-slate-950/60 border-t border-slate-800/80">
+                        <button type="button" id="btn-mic" title="Mode Mendengarkan / Bicara" class="p-2 rounded-xl bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-300 border border-slate-700/80 transition flex-shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8"/>
+                            </svg>
+                        </button>
+                        <input id="chat-input" type="text" autocomplete="off" placeholder="Tanya apa saja ke Kotaromiyabi..." class="flex-1 bg-transparent text-xs sm:text-sm text-slate-100 placeholder-slate-400 px-2 py-1.5 focus:outline-none">
+                        <button type="submit" id="btn-send-chat" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition flex-shrink-0">
+                            Kirim
+                        </button>
+                    </form>
+
+                    <!-- Tombol Aksi Cepat -->
+                    <div id="quick-prompts" class="flex flex-wrap gap-1 px-2 pb-2 bg-slate-950/60">
+                        <button type="button" data-prompt="Halo Kotaromiyabi! Perkenalkan dirimu secara singkat." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">👋 Sapa</button>
+                        <button type="button" data-prompt="Beri aku 1 tips produktivitas singkat saat kerja di laptop." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">💡 Tips Kerja</button>
+                        <button type="button" data-prompt="fokus" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">⏱️ Timer Fokus</button>
+                        <button type="button" data-prompt="Ceritakan 1 lelucon singkat yang lucu!" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">😂 Lelucon</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- PANEL KONTROL SAMPING (Otomatis Sembunyi saat Mode Widget) -->
+        <aside id="side-panel" class="w-full lg:w-84 xl:w-96 max-h-[38vh] lg:max-h-[calc(100vh-5.5rem)] lg:mt-10 bg-slate-900/85 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300 z-20">
+            <!-- Tabs -->
+            <div class="grid grid-cols-3 gap-1 p-1.5 bg-slate-950/60 border-b border-slate-800">
+                <button data-tab="states" class="tab-btn py-2 rounded-xl text-xs font-semibold bg-sky-500 text-slate-950 transition">Status</button>
+                <button data-tab="expressions" class="tab-btn py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">Ekspresi</button>
+                <button data-tab="tools" class="tab-btn py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">Asisten</button>
+            </div>
+
+            <!-- TAB 1: STATUS ASISTEN -->
+            <div id="tab-states" class="tab-content flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Status Asisten Laptop</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button data-state="idle" class="state-btn p-2.5 rounded-xl bg-sky-500/20 border border-sky-500/50 text-left hover:bg-sky-500/30 transition">
+                        <div class="text-base">🤖</div>
+                        <div class="text-xs font-semibold text-white">Siaga (Idle)</div>
+                        <div class="text-[10px] text-slate-400">Ikuti kursor & kedip</div>
+                    </button>
+                    <button data-state="listening" class="state-btn p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700/80 transition">
+                        <div class="text-base">🎙️</div>
+                        <div class="text-xs font-semibold text-white">Mendengarkan</div>
+                        <div class="text-[10px] text-slate-400">Gelombang audio aktif</div>
+                    </button>
+                    <button data-state="thinking" class="state-btn p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700/80 transition">
+                        <div class="text-base">💭</div>
+                        <div class="text-xs font-semibold text-white">Berpikir</div>
+                        <div class="text-[10px] text-slate-400">Memproses perintah</div>
+                    </button>
+                    <button data-state="speaking" class="state-btn p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700/80 transition">
+                        <div class="text-base">🗣️</div>
+                        <div class="text-xs font-semibold text-white">Berbicara</div>
+                        <div class="text-[10px] text-slate-400">Animasi mulut aktif</div>
+                    </button>
+                </div>
+
+                <!-- Opsi Perilaku Ringan -->
+                <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                    <div class="text-[11px] font-semibold text-slate-300">Pengaturan Performa & Interaksi</div>
+                    <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+                        <span>Mata & Kepala Ikuti Kursor</span>
+                        <input id="opt-cursor" type="checkbox" checked class="accent-sky-400 w-4 h-4">
+                    </label>
+                    <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+                        <span>Tampilkan Balon Teks</span>
+                        <input id="opt-bubble" type="checkbox" checked class="accent-sky-400 w-4 h-4">
+                    </label>
+                    <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+                        <span>Mode Hemat Daya (30 FPS)</span>
+                        <input id="opt-eco" type="checkbox" class="accent-emerald-400 w-4 h-4">
+                    </label>
+                </div>
+
+                <div class="text-[11px] text-slate-400 bg-slate-950/40 border border-slate-800/80 rounded-xl p-2.5 leading-relaxed">
+                    💡 <strong class="text-slate-200">Tips Laptop:</strong> Klik tombol <strong class="text-sky-300">Mode Widget</strong> di pojok kanan atas lalu perkecil jendela browser dan taruh di sudut layar untuk dijadikan pendamping kerja!
+                </div>
+            </div>
+
+            <!-- TAB 2: EKSPRESI WAJAH & ANTENA -->
+            <div id="tab-expressions" class="tab-content hidden flex-1 overflow-y-auto thin-scroll p-3.5 space-y-2.5">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">14 Preset Ekspresi Animasi</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button data-expr="normal" class="expr-btn p-2 rounded-xl bg-sky-500/20 border border-sky-500/50 text-left hover:bg-sky-500/30 transition text-xs text-white flex items-center gap-2"><span>🙂</span><span>Normal</span></button>
+                    <button data-expr="happy" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😄</span><span>Senang</span></button>
+                    <button data-expr="laugh" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>🤣</span><span>Tertawa</span></button>
+                    <button data-expr="curious" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>🧐</span><span>Penasaran</span></button>
+                    <button data-expr="love" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😍</span><span>Cinta</span></button>
+                    <button data-expr="wink" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😜</span><span>Mengedip</span></button>
+                    <button data-expr="surprised" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😲</span><span>Terkejut</span></button>
+                    <button data-expr="angry" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😡</span><span>Marah</span></button>
+                    <button data-expr="sad" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😢</span><span>Sedih</span></button>
+                    <button data-expr="sleep" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😴</span><span>Tidur</span></button>
+                    <button data-expr="dizzy" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😵</span><span>Pusing</span></button>
+                    <button data-expr="cool" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>😎</span><span>Keren</span></button>
+                    <button data-expr="nod" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>👍</span><span>Mengangguk</span></button>
+                    <button data-expr="dance" class="expr-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-left hover:bg-slate-700 transition text-xs text-white flex items-center gap-2"><span>🕺</span><span>Dansa</span></button>
+                </div>
+            </div>
+
+            <!-- TAB 3: ALAT BANTU ASISTEN (KOTAROMIYABI API, POMODORO & CATATAN CEPAT) -->
+            <div id="tab-tools" class="tab-content hidden flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3">
+                <!-- Konfigurasi API Kotaromiyabi -->
+                <div class="bg-slate-950/55 border border-sky-500/30 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-sky-400">🧠 Kotaromiyabi API</span>
+                        <span id="api-status-badge" class="text-[10px] text-emerald-400 font-medium">Siap</span>
+                    </div>
+                    <div>
+                        <label for="kotaromiyabi-key" class="block text-[10px] text-slate-400 mb-1">API Key</label>
+                        <input id="kotaromiyabi-key" type="password" value="" placeholder="Masukkan API Key (sk-...)" class="w-full bg-slate-900/90 border border-slate-700/70 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none focus:border-sky-400">
+                    </div>
+                    <div>
+                        <label for="kotaromiyabi-model" class="block text-[10px] text-slate-400 mb-1">Model</label>
+                        <select id="kotaromiyabi-model" class="w-full bg-slate-900/90 border border-slate-700/70 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
+                            <option value="deepseek-chat" selected>kotaromiyabi-chat (Cepat & Ringan)</option>
+                            <option value="deepseek-reasoner">kotaromiyabi-reasoner (Penalaran)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Pomodoro Mini -->
+                <div class="bg-slate-950/55 border border-slate-800 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-sky-400">⏱️ Timer Fokus (Pomodoro)</span>
+                        <span id="pomo-display" class="font-mono text-sm font-bold text-white">25:00</span>
+                    </div>
+                    <div class="flex gap-1.5">
+                        <button id="btn-pomo-start" class="flex-1 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition">Mulai</button>
+                        <button id="btn-pomo-reset" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium transition">Reset</button>
+                    </div>
+                </div>
+
+                <!-- Catatan Cepat (Tersimpan di localStorage) -->
+                <div class="bg-slate-950/55 border border-slate-800 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-sky-400">📝 Catatan Cepat Laptop</span>
+                        <span id="note-saved" class="text-[10px] text-emerald-400 opacity-0 transition-opacity">Tersimpan</span>
+                    </div>
+                    <textarea id="quick-notes" rows="4" placeholder="Tulis to-do list atau catatan singkat di sini..." class="w-full bg-slate-900/80 border border-slate-700/70 rounded-lg p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-400 resize-none"></textarea>
+                </div>
+            </div>
+
+            <!-- Footer Info Ringan -->
+            <div class="px-3.5 py-2 bg-slate-950/75 border-t border-slate-800 text-[10px] text-slate-400 flex justify-between items-center">
+                <span>Engine: Pure 2D SVG (No WebGL)</span>
+                <span id="fps-badge" class="font-mono text-emerald-400">60 FPS</span>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // =========================================================================
+        // KOTAROMIYABI — ASISTEN DIGITAL 2D RINGAN (HEAD-ONLY + KOTAROMIYABI ACCORDION)
+        // Dirancang khusus agar ringan, ekspresif, dan hemat CPU di laptop
+        // =========================================================================
+
+        // Referensi elemen DOM utama
+        const headGroup = document.getElementById('head-group');
+        const antennaLeft = document.getElementById('antenna-left');
+        const antennaRight = document.getElementById('antenna-right');
+        const floorShadow = document.getElementById('floor-shadow');
+        const chinPill = document.getElementById('chin-pill');
+        const chinChevronGroup = document.getElementById('chin-chevron-group');
+        const chatAccordion = document.getElementById('chat-accordion');
+        const chatMessagesEl = document.getElementById('chat-messages');
+        const chinHint = document.getElementById('chin-hint');
+        const eyesLayer = document.getElementById('eyes-layer');
+        const mouthLayer = document.getElementById('mouth-layer');
+        const fxLayer = document.getElementById('fx-layer');
+        const faceBlush = document.getElementById('face-blush');
+        const listeningFx = document.getElementById('listening-fx');
+        const speechBubble = document.getElementById('speech-bubble');
+        const speechText = document.getElementById('speech-text');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+
+        // State Utama Asisten
+        const state = {
+            mode: 'idle',          // idle | listening | thinking | speaking
+            expression: 'normal',  // normal, happy, laugh, curious, love, wink, surprised, angry, sad, sleep, dizzy, cool, nod, dance
+            color: '#38bdf8',
+            blush: 0,
+            trackCursor: true,
+            showBubble: true,
+            ecoMode: false,
+            soundEnabled: true,
+            widgetMode: false,
+            chatOpen: false,
+            isRequesting: false,
+            isTauri: false,
+            alwaysOnTop: true,
+            themeIdx: 0,           // 0: dark, 1: light, 2: chroma, 3: transparent
+            cursorX: 0,            // -1 .. 1
+            cursorY: 0,            // -1 .. 1
+            headX: 0,
+            headY: 0,
+            headRot: 0,
+            antL: 0,
+            antR: 0,
+            blinkVal: 0,
+            isBlinking: false,
+            blinkPhase: 0,
+            nextBlink: 2.5,
+            speakEndTimer: null
+        };
+
+        // =========================================================================
+        // 1. EFEK SUARA ROBOT RINGAN (WEB AUDIO API — TANPA FILE EKSTERNAL)
+        // =========================================================================
+        let audioCtx = null;
+        function playRobotBeep(type = 'chirp') {
+            if (!state.soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioContextClass) return;
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+                gain.gain.setValueAtTime(0.055, now);
+
+                if (type === 'chirp') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(860, now + 0.09);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } else if (type === 'happy') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(580, now);
+                    osc.frequency.setValueAtTime(780, now + 0.07);
+                    osc.frequency.setValueAtTime(1040, now + 0.14);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'think') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(340, now + 0.11);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                } else if (type === 'listen') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(660, now + 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                }
+            } catch (e) {
+                // Abaikan jika browser memblokir autoplay audio
+            }
+        }
+
+        // =========================================================================
+        // 2. RENDER WAJAH OLED (MATA, MULUT, EFEK TAMBAHAN)
+        // =========================================================================
+        const exprColorMap = {
+            normal: '#38bdf8',
+            happy: '#34d399',
+            laugh: '#34d399',
+            curious: '#fbbf24',
+            love: '#f472b6',
+            wink: '#38bdf8',
+            surprised: '#facc15',
+            angry: '#ef4444',
+            sad: '#60a5fa',
+            sleep: '#94a3b8',
+            dizzy: '#c084fc',
+            cool: '#22d3ee',
+            nod: '#38bdf8',
+            dance: '#a855f7'
+        };
+
+        function getActiveColor(t) {
+            if (state.expression === 'dance') {
+                return `hsl(${(t * 120) % 360}, 95%, 65%)`;
+            }
+            if (state.mode === 'listening') return '#34d399';
+            if (state.mode === 'thinking') return '#fbbf24';
+            return exprColorMap[state.expression] || '#38bdf8';
+        }
+
+        function renderFace(t) {
+            const color = getActiveColor(t);
+            const open = Math.max(0.08, 1 - state.blinkVal * 0.92);
+            const lookX = state.mode === 'thinking'
+                ? Math.sin(t * 3.5) * 9
+                : (state.trackCursor ? state.cursorX * 8 : Math.sin(t * 0.7) * 4);
+            const lookY = state.mode === 'thinking'
+                ? -6
+                : (state.trackCursor ? state.cursorY * 6 : Math.sin(t * 0.9) * 2);
+
+            // Sinkronkan indikator dagu & pipi merona
+            if (chinPill) chinPill.setAttribute('stroke', color);
+            faceBlush.setAttribute('opacity', state.blush.toFixed(2));
+
+            const lx = 160, rx = 260, ey = 190;
+            const mx = 210, my = 232;
+
+            let eyesSVG = '';
+            let mouthSVG = '';
+            let fxSVG = '';
+
+            // --- GAMBAR MATA ---
+            const expr = state.expression;
+            if (expr === 'happy' || expr === 'dance') {
+                const bounce = expr === 'dance' ? Math.sin(t * 10) * 3 : 0;
+                eyesSVG = `
+                    <path d="M${lx - 20} ${ey + 8 + bounce} Q${lx} ${ey - 18 + bounce} ${lx + 20} ${ey + 8 + bounce}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/>
+                    <path d="M${rx - 20} ${ey + 8 + bounce} Q${rx} ${ey - 18 + bounce} ${rx + 20} ${ey + 8 + bounce}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/>
+                `;
+            } else if (expr === 'laugh') {
+                const sh = Math.sin(t * 20) * 2;
+                eyesSVG = `
+                    <path d="M${lx - 18} ${ey - 12 + sh} L${lx + 12} ${ey + sh} L${lx - 18} ${ey + 12 + sh}" fill="none" stroke="${color}" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M${rx + 18} ${ey - 12 + sh} L${rx - 12} ${ey + sh} L${rx + 18} ${ey + 12 + sh}" fill="none" stroke="${color}" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+                `;
+            } else if (expr === 'love') {
+                const s = 1 + Math.sin(t * 7.5) * 0.09;
+                const heartPath = (cx, cy) =>
+                    `<g transform="translate(${cx},${cy}) scale(${s.toFixed(3)})">
+                        <path d="M0 14 C-24 -4 -16 -24 0 -8 C16 -24 24 -4 0 14 Z" fill="${color}"/>
+                     </g>`;
+                eyesSVG = heartPath(lx, ey + 2) + heartPath(rx, ey + 2);
+            } else if (expr === 'wink') {
+                eyesSVG = `
+                    <ellipse cx="${lx + lookX * 0.7}" cy="${ey + lookY * 0.7}" rx="19" ry="21" fill="${color}"/>
+                    <circle cx="${lx + lookX + 6}" cy="${ey + lookY - 6}" r="5" fill="#ffffff"/>
+                    <path d="M${rx + 16} ${ey - 10} L${rx - 14} ${ey} L${rx + 16} ${ey + 10}" fill="none" stroke="${color}" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+                `;
+            } else if (expr === 'surprised') {
+                const p = 1 + Math.sin(t * 12) * 0.04;
+                eyesSVG = `
+                    <circle cx="${lx}" cy="${ey}" r="${(21 * p).toFixed(1)}" fill="none" stroke="${color}" stroke-width="6.5"/>
+                    <circle cx="${lx + lookX * 0.4}" cy="${ey + lookY * 0.4}" r="6.5" fill="${color}"/>
+                    <circle cx="${rx}" cy="${ey}" r="${(21 * p).toFixed(1)}" fill="none" stroke="${color}" stroke-width="6.5"/>
+                    <circle cx="${rx + lookX * 0.4}" cy="${ey + lookY * 0.4}" r="6.5" fill="${color}"/>
+                `;
+            } else if (expr === 'angry') {
+                eyesSVG = `
+                    <path d="M${lx - 20} ${ey - 6} L${lx + 18} ${ey + 4} A18 18 0 0 1 ${lx - 20} ${ey - 6} Z" fill="${color}"/>
+                    <path d="M${rx + 20} ${ey - 6} L${rx - 18} ${ey + 4} A18 18 0 0 0 ${rx + 20} ${ey - 6} Z" fill="${color}"/>
+                    <line x1="${lx - 22}" y1="${ey - 14}" x2="${lx + 20}" y2="${ey - 2}" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>
+                    <line x1="${rx + 22}" y1="${ey - 14}" x2="${rx - 20}" y2="${ey - 2}" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>
+                `;
+            } else if (expr === 'sad') {
+                eyesSVG = `
+                    <ellipse cx="${lx}" cy="${ey + 4}" rx="18" ry="${(16 * open).toFixed(1)}" fill="${color}"/>
+                    <ellipse cx="${rx}" cy="${ey + 4}" rx="18" ry="${(16 * open).toFixed(1)}" fill="${color}"/>
+                    <line x1="${lx - 22}" y1="${ey - 6}" x2="${lx + 18}" y2="${ey - 16}" stroke="#020617" stroke-width="11"/>
+                    <line x1="${rx + 22}" y1="${ey - 6}" x2="${rx - 18}" y2="${ey - 16}" stroke="#020617" stroke-width="11"/>
+                    <circle cx="${lx - 5}" cy="${ey + 10}" r="4" fill="#e0f2fe"/>
+                    <circle cx="${rx + 5}" cy="${ey + 10}" r="4" fill="#e0f2fe"/>
+                `;
+            } else if (expr === 'sleep') {
+                const z1 = (t * 0.7) % 1;
+                const z2 = (t * 0.7 + 0.5) % 1;
+                eyesSVG = `
+                    <path d="M${lx - 18} ${ey} Q${lx} ${ey + 14} ${lx + 18} ${ey}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"/>
+                    <path d="M${rx - 18} ${ey} Q${rx} ${ey + 14} ${rx + 18} ${ey}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"/>
+                `;
+                fxSVG = `
+                    <text x="${(282 + z1 * 14).toFixed(1)}" y="${(175 - z1 * 22).toFixed(1)}" fill="${color}" font-size="16" font-weight="700" opacity="${(1 - z1).toFixed(2)}">Z</text>
+                    <text x="${(294 + z2 * 12).toFixed(1)}" y="${(186 - z2 * 18).toFixed(1)}" fill="${color}" font-size="12" font-weight="700" opacity="${(1 - z2).toFixed(2)}">z</text>
+                `;
+            } else if (expr === 'dizzy') {
+                const ang = (t * 280) % 360;
+                eyesSVG = `
+                    <g transform="translate(${lx},${ey}) rotate(${ang.toFixed(1)})">
+                        <path d="M0 0 C5 -5 12 0 10 8 C7 17 -8 18 -14 8 C-20 -4 -10 -19 5 -18" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+                    </g>
+                    <g transform="translate(${rx},${ey}) rotate(${(-ang).toFixed(1)})">
+                        <path d="M0 0 C5 -5 12 0 10 8 C7 17 -8 18 -14 8 C-20 -4 -10 -19 5 -18" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+                    </g>
+                `;
+            } else if (expr === 'cool') {
+                eyesSVG = `
+                    <rect x="${lx - 24}" y="${ey - 10}" width="48" height="${(20 * open).toFixed(1)}" rx="7" fill="${color}"/>
+                    <rect x="${rx - 24}" y="${ey - 10}" width="48" height="${(20 * open).toFixed(1)}" rx="7" fill="${color}"/>
+                    <rect x="${lx - 18}" y="${ey - 6}" width="32" height="4" rx="2" fill="#ffffff" opacity="0.5"/>
+                    <rect x="${rx - 18}" y="${ey - 6}" width="32" height="4" rx="2" fill="#ffffff" opacity="0.5"/>
+                `;
+            } else if (expr === 'curious') {
+                const ryL = (22 * open).toFixed(1);
+                const ryR = (14 * open).toFixed(1);
+                eyesSVG = `
+                    <ellipse cx="${lx + lookX}" cy="${ey + lookY}" rx="20" ry="${ryL}" fill="${color}"/>
+                    <ellipse cx="${rx + lookX}" cy="${ey + lookY + 2}" rx="17" ry="${ryR}" fill="${color}"/>
+                    ${open > 0.35 ? `
+                        <circle cx="${lx + lookX * 1.25}" cy="${ey + lookY * 1.25}" r="7" fill="#020617"/>
+                        <circle cx="${lx + lookX + 6}" cy="${ey + lookY - 6}" r="3.8" fill="#ffffff"/>
+                        <circle cx="${rx + lookX * 1.25}" cy="${ey + lookY * 1.25 + 2}" r="5.5" fill="#020617"/>
+                        <circle cx="${rx + lookX + 5}" cy="${ey + lookY - 3}" r="3" fill="#ffffff"/>
+                    ` : ''}
+                    <path d="M${lx - 20} ${ey - 26} Q${lx} ${ey - 34} ${lx + 20} ${ey - 25}" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+                `;
+            } else {
+                // Normal / Nod / Thinking / Speaking / Listening
+                const ry = (20 * open).toFixed(1);
+                eyesSVG = `
+                    <ellipse cx="${lx + lookX}" cy="${ey + lookY}" rx="19" ry="${ry}" fill="${color}"/>
+                    <ellipse cx="${rx + lookX}" cy="${ey + lookY}" rx="19" ry="${ry}" fill="${color}"/>
+                    ${open > 0.35 ? `
+                        <circle cx="${lx + lookX * 1.3}" cy="${ey + lookY * 1.3}" r="7.5" fill="#020617"/>
+                        <circle cx="${lx + lookX + 6}" cy="${ey + lookY - 6}" r="4" fill="#ffffff"/>
+                        <circle cx="${rx + lookX * 1.3}" cy="${ey + lookY * 1.3}" r="7.5" fill="#020617"/>
+                        <circle cx="${rx + lookX + 6}" cy="${ey + lookY - 6}" r="4" fill="#ffffff"/>
+                    ` : ''}
+                `;
+            }
+
+            // --- GAMBAR MULUT (Prioritaskan status speaking / listening / thinking) ---
+            if (state.mode === 'speaking') {
+                const amp = 5 + Math.abs(Math.sin(t * 13) * Math.cos(t * 5.2)) * 16;
+                mouthSVG = `<rect x="${mx - 24}" y="${(my - amp * 0.5).toFixed(1)}" width="48" height="${amp.toFixed(1)}" rx="${(amp * 0.5).toFixed(1)}" fill="${color}"/>`;
+            } else if (state.mode === 'listening') {
+                // Equalizer suara 5 batang
+                const bars = [-22, -11, 0, 11, 22].map((dx, i) => {
+                    const h = 6 + Math.abs(Math.sin(t * 8 + i * 1.1)) * 16;
+                    return `<rect x="${mx + dx - 3}" y="${(my - h / 2).toFixed(1)}" width="6" height="${h.toFixed(1)}" rx="3" fill="${color}"/>`;
+                }).join('');
+                mouthSVG = bars;
+            } else if (state.mode === 'thinking') {
+                // 3 titik loading berpikir
+                const dots = [-16, 0, 16].map((dx, i) => {
+                    const yOff = Math.sin(t * 6 - i * 0.9) * 4;
+                    return `<circle cx="${mx + dx}" cy="${(my + yOff).toFixed(1)}" r="4.5" fill="${color}"/>`;
+                }).join('');
+                mouthSVG = dots;
+            } else {
+                // Mulut mengikuti ekspresi aktif
+                if (expr === 'happy' || expr === 'dance') {
+                    mouthSVG = `<path d="M${mx - 26} ${my - 4} Q${mx} ${my + 22} ${mx + 26} ${my - 4} Z" fill="${color}"/>`;
+                } else if (expr === 'laugh') {
+                    const openM = 16 + Math.abs(Math.sin(t * 16)) * 8;
+                    mouthSVG = `
+                        <path d="M${mx - 28} ${my - 6} Q${mx} ${my + openM + 6} ${mx + 28} ${my - 6} Z" fill="${color}"/>
+                        <ellipse cx="${mx}" cy="${(my + openM * 0.35).toFixed(1)}" rx="12" ry="5.5" fill="#fb7185"/>
+                    `;
+                } else if (expr === 'curious') {
+                    mouthSVG = `<ellipse cx="${mx + 6}" cy="${my + 2}" rx="8" ry="10" fill="none" stroke="${color}" stroke-width="5"/>`;
+                } else if (expr === 'love') {
+                    mouthSVG = `<path d="M${mx - 20} ${my - 2} Q${mx - 10} ${my + 10} ${mx} ${my - 2} Q${mx + 10} ${my + 10} ${mx + 20} ${my - 2}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>`;
+                } else if (expr === 'wink') {
+                    mouthSVG = `
+                        <path d="M${mx - 22} ${my - 3} Q${mx} ${my + 14} ${mx + 22} ${my - 3}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>
+                        <path d="M${mx + 2} ${my + 6} Q${mx + 12} ${my + 24} ${mx + 19} ${my + 4} Z" fill="#fb7185"/>
+                    `;
+                } else if (expr === 'surprised') {
+                    mouthSVG = `<ellipse cx="${mx}" cy="${my + 2}" rx="11" ry="14" fill="none" stroke="${color}" stroke-width="5.5"/>`;
+                } else if (expr === 'angry') {
+                    mouthSVG = `<path d="M${mx - 22} ${my + 6} L${mx - 10} ${my - 3} L${mx} ${my + 4} L${mx + 10} ${my - 3} L${mx + 22} ${my + 6}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+                } else if (expr === 'sad') {
+                    mouthSVG = `<path d="M${mx - 20} ${my + 10} Q${mx} ${my - 6} ${mx + 20} ${my + 10}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>`;
+                } else if (expr === 'sleep') {
+                    const br = 5 + Math.sin(t * 1.6) * 2;
+                    mouthSVG = `<circle cx="${mx}" cy="${my + 2}" r="${br.toFixed(1)}" fill="none" stroke="${color}" stroke-width="4.5"/>`;
+                } else if (expr === 'dizzy') {
+                    mouthSVG = `<path d="M${mx - 22} ${my} Q${mx - 11} ${my - 9} ${mx} ${my} T${mx + 22} ${my}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>`;
+                } else if (expr === 'cool') {
+                    mouthSVG = `<path d="M${mx - 18} ${my + 4} Q${mx + 4} ${my + 5} ${mx + 22} ${my - 6}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>`;
+                } else {
+                    mouthSVG = `<path d="M${mx - 22} ${my - 2} Q${mx} ${my + 13} ${mx + 22} ${my - 2}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"/>`;
+                }
+            }
+
+            eyesLayer.innerHTML = eyesSVG;
+            mouthLayer.innerHTML = mouthSVG;
+            fxLayer.innerHTML = fxSVG;
+        }
+
+        // =========================================================================
+        // 3. KONTROL STATUS, EKSPRESI & BALON BICARA
+        // =========================================================================
+        function setExpression(expr) {
+            state.expression = expr;
+            state.blush = ['happy', 'laugh', 'love', 'wink', 'dance'].includes(expr) ? 0.9 : 0;
+
+            document.querySelectorAll('.expr-btn').forEach((btn) => {
+                const active = btn.dataset.expr === expr;
+                btn.classList.toggle('bg-sky-500/20', active);
+                btn.classList.toggle('border-sky-500/50', active);
+                btn.classList.toggle('bg-slate-800/80', !active);
+                btn.classList.toggle('border-slate-700', !active);
+            });
+        }
+
+        function setAssistantMode(mode, customStatus) {
+            state.mode = mode;
+            listeningFx.classList.toggle('hidden', mode !== 'listening');
+
+            const meta = {
+                idle:      { label: 'Siaga · Hemat CPU', dot: 'bg-sky-400 shadow-[0_0_8px_#38bdf8]' },
+                listening: { label: 'Mendengarkan...', dot: 'bg-emerald-400 shadow-[0_0_10px_#34d399]' },
+                thinking:  { label: 'Sedang berpikir...', dot: 'bg-amber-400 shadow-[0_0_10px_#fbbf24]' },
+                speaking:  { label: 'Berbicara...', dot: 'bg-sky-300 shadow-[0_0_10px_#7dd3fc]' }
+            }[mode] || { label: 'Siaga', dot: 'bg-sky-400' };
+
+            statusDot.className = `w-2.5 h-2.5 rounded-full ${meta.dot}`;
+            statusText.textContent = customStatus || meta.label;
+
+            document.querySelectorAll('.state-btn').forEach((btn) => {
+                const active = btn.dataset.state === mode;
+                btn.classList.toggle('bg-sky-500/20', active);
+                btn.classList.toggle('border-sky-500/50', active);
+                btn.classList.toggle('bg-slate-800/80', !active);
+                btn.classList.toggle('border-slate-700', !active);
+            });
+        }
+
+        function say(message, expr = null, durationMs = 3200) {
+            if (expr) setExpression(expr);
+            speechText.textContent = message;
+            speechBubble.classList.remove('speech-pop');
+            void speechBubble.offsetWidth;
+            speechBubble.classList.add('speech-pop');
+
+            setAssistantMode('speaking');
+            playRobotBeep(expr === 'happy' || expr === 'love' ? 'happy' : 'chirp');
+
+            if (state.speakEndTimer) clearTimeout(state.speakEndTimer);
+            state.speakEndTimer = setTimeout(() => {
+                if (state.mode === 'speaking') {
+                    setAssistantMode('idle');
+                }
+            }, durationMs);
+        }
+
+        // =========================================================================
+        // 3B. INTEGRASI KOTAROMIYABI API & CHAT ACCORDION
+        // =========================================================================
+        const DEFAULT_KOTAROMIYABI_KEY = '';
+        const kotaromiyabiKeyInput = document.getElementById('kotaromiyabi-key');
+        const kotaromiyabiModelSelect = document.getElementById('kotaromiyabi-model');
+        const kotaromiyabiModelBadge = document.getElementById('kotaromiyabi-model-badge');
+        const apiStatusBadge = document.getElementById('api-status-badge');
+
+        try {
+            const savedKey = localStorage.getItem('kotaromiyabi_api_key');
+            if (savedKey) kotaromiyabiKeyInput.value = savedKey;
+        } catch (e) {}
+
+        kotaromiyabiKeyInput.addEventListener('change', () => {
+            try { localStorage.setItem('kotaromiyabi_api_key', kotaromiyabiKeyInput.value.trim()); } catch (e) {}
+            apiStatusBadge.textContent = 'Tersimpan';
+        });
+        kotaromiyabiModelSelect.addEventListener('change', () => {
+            kotaromiyabiModelBadge.textContent = kotaromiyabiModelSelect.value.replace(/^deepseek/i, 'kotaromiyabi');
+        });
+
+        const SYSTEM_PROMPT = `Kamu adalah Kotaromiyabi, asisten digital desktop yang ramah, cerdas, dan ringkas dalam bahasa Indonesia.
+Jawablah secara singkat (1-3 kalimat) agar enak dibaca di widget laptop.
+Awali SETIAP jawaban dengan tepat satu tag emosi di dalam kurung siku dari daftar berikut sesuai suasana jawabanmu:
+[normal], [happy], [laugh], [curious], [love], [wink], [surprised], [angry], [sad], [cool], [sleep].
+Contoh: [happy] Halo! Siap membantumu hari ini.`;
+
+        let chatHistory = [{ role: 'system', content: SYSTEM_PROMPT }];
+
+        function toggleChatAccordion(forceState) {
+            state.chatOpen = typeof forceState === 'boolean' ? forceState : !state.chatOpen;
+            chatAccordion.classList.toggle('open', state.chatOpen);
+            chinChevronGroup.setAttribute(
+                'transform',
+                `translate(210, 273) rotate(${state.chatOpen ? 180 : 0})`
+            );
+            chinHint.classList.toggle('opacity-0', state.chatOpen);
+            playRobotBeep(state.chatOpen ? 'chirp' : 'think');
+            syncTauriWindowSize();
+            if (state.chatOpen) {
+                setTimeout(() => document.getElementById('chat-input').focus(), 220);
+            }
+        }
+
+        function appendChatMessage(role, text) {
+            const wrapper = document.createElement('div');
+            wrapper.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
+
+            const bubble = document.createElement('div');
+            bubble.className = role === 'user'
+                ? 'bg-sky-500 text-slate-950 font-medium rounded-2xl rounded-tr-sm px-3 py-2 max-w-[85%] leading-relaxed break-words'
+                : 'bg-slate-800/90 border border-slate-700/70 text-slate-200 rounded-2xl rounded-tl-sm px-3 py-2 max-w-[85%] leading-relaxed break-words whitespace-pre-wrap';
+            bubble.textContent = text;
+
+            wrapper.appendChild(bubble);
+            chatMessagesEl.appendChild(wrapper);
+            chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+            return bubble;
+        }
+
+        function parseEmotionFromReply(rawReply) {
+            const valid = ['normal', 'happy', 'laugh', 'curious', 'love', 'wink', 'surprised', 'angry', 'sad', 'cool', 'sleep'];
+            const match = rawReply.match(/^\[([a-z]+)\]\s*/i);
+            if (match && valid.includes(match[1].toLowerCase())) {
+                return {
+                    expr: match[1].toLowerCase(),
+                    cleanText: rawReply.slice(match[0].length).trim()
+                };
+            }
+            return { expr: 'normal', cleanText: rawReply.trim() };
+        }
+
+        async function handleUserCommand(rawText) {
+            const text = rawText.trim();
+            if (!text || state.isRequesting) return;
+
+            if (!state.chatOpen) toggleChatAccordion(true);
+            appendChatMessage('user', text);
+
+            // Perintah lokal cepat untuk menyalakan Timer Fokus Pomodoro
+            const lower = text.toLowerCase();
+            if (lower === 'fokus' || lower === 'pomodoro' || lower.includes('mulai timer fokus')) {
+                startPomodoro();
+                const msg = 'Siap! Timer fokus 25 menit sudah kunyalakan. Semangat bekerja!';
+                appendChatMessage('assistant', msg);
+                say(msg, 'nod', 3800);
+                return;
+            }
+
+            const apiKey = (kotaromiyabiKeyInput.value || DEFAULT_KOTAROMIYABI_KEY).trim();
+            if (!apiKey) {
+                const msg = 'API Key belum diisi. Klik tombol "Tampilkan Panel" → tab "Asisten" lalu masukkan API Key kamu ya!';
+                appendChatMessage('assistant', msg);
+                say('API Key belum diisi. Masukkan dulu di tab Asisten ya!', 'curious', 4200);
+                return;
+            }
+            const model = kotaromiyabiModelSelect.value || 'deepseek-chat';
+
+            state.isRequesting = true;
+            setAssistantMode('thinking', 'Menghubungi Kotaromiyabi...');
+            apiStatusBadge.textContent = 'Memproses...';
+            playRobotBeep('think');
+            speechText.textContent = 'Sedang berpikir...';
+
+            const loadingBubble = appendChatMessage('assistant', '⏳ Sedang mengetik...');
+            chatHistory.push({ role: 'user', content: text });
+            if (chatHistory.length > 15) {
+                chatHistory = [chatHistory[0], ...chatHistory.slice(-14)];
+            }
+
+            try {
+                const res = await fetch('https://api.deepseek.com/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: JSON.stringify({
+                        model,
+                        messages: chatHistory,
+                        temperature: 0.7,
+                        max_tokens: 300
+                    })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const errMsg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
+                    throw new Error(errMsg);
+                }
+
+                const rawReply = data.choices?.[0]?.message?.content || 'Maaf, tidak ada respons dari Kotaromiyabi.';
+                const { expr, cleanText } = parseEmotionFromReply(rawReply);
+
+                chatHistory.push({ role: 'assistant', content: cleanText });
+                loadingBubble.textContent = cleanText;
+                chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+                apiStatusBadge.textContent = 'Terhubung';
+
+                const speakDuration = Math.min(6500, Math.max(2600, cleanText.length * 42));
+                const shortBubble = cleanText.length > 140 ? cleanText.slice(0, 137) + '...' : cleanText;
+                say(shortBubble, expr, speakDuration);
+            } catch (err) {
+                apiStatusBadge.textContent = 'Gagal';
+                const errText = `Gagal terhubung ke Kotaromiyabi API (${err.message}). Pastikan koneksi internet & API key aktif.`;
+                loadingBubble.textContent = errText;
+                say('Ups! Koneksi ke Kotaromiyabi bermasalah. Cek pesan di kotak chat ya.', 'sad', 4200);
+            } finally {
+                state.isRequesting = false;
+            }
+        }
+
+        // =========================================================================
+        // 4. TIMER FOKUS (POMODORO) & CATATAN CEPAT
+        // =========================================================================
+        let pomoSeconds = 25 * 60;
+        let pomoInterval = null;
+        const pomoDisplay = document.getElementById('pomo-display');
+        const btnPomoStart = document.getElementById('btn-pomo-start');
+
+        function updatePomoUI() {
+            const m = String(Math.floor(pomoSeconds / 60)).padStart(2, '0');
+            const s = String(pomoSeconds % 60).padStart(2, '0');
+            pomoDisplay.textContent = `${m}:${s}`;
+        }
+
+        function startPomodoro() {
+            if (pomoInterval) {
+                clearInterval(pomoInterval);
+                pomoInterval = null;
+                btnPomoStart.textContent = 'Lanjut';
+                return;
+            }
+            btnPomoStart.textContent = 'Jeda';
+            pomoInterval = setInterval(() => {
+                pomoSeconds--;
+                updatePomoUI();
+                if (pomoSeconds <= 0) {
+                    clearInterval(pomoInterval);
+                    pomoInterval = null;
+                    btnPomoStart.textContent = 'Mulai';
+                    pomoSeconds = 25 * 60;
+                    updatePomoUI();
+                    say('Waktu fokus 25 menit selesai! Saatnya istirahat sebentar.', 'happy', 5000);
+                }
+            }, 1000);
+        }
+
+        btnPomoStart.addEventListener('click', startPomodoro);
+        document.getElementById('btn-pomo-reset').addEventListener('click', () => {
+            if (pomoInterval) clearInterval(pomoInterval);
+            pomoInterval = null;
+            pomoSeconds = 25 * 60;
+            btnPomoStart.textContent = 'Mulai';
+            updatePomoUI();
+        });
+
+        // Catatan Cepat dengan penyimpanan lokal otomatis
+        const notesEl = document.getElementById('quick-notes');
+        const noteSavedEl = document.getElementById('note-saved');
+        let noteSaveTimer = null;
+        try {
+            notesEl.value = localStorage.getItem('kotaromiyabi_desktop_notes') || '';
+        } catch (e) {}
+        notesEl.addEventListener('input', () => {
+            try { localStorage.setItem('kotaromiyabi_desktop_notes', notesEl.value); } catch (e) {}
+            noteSavedEl.classList.remove('opacity-0');
+            if (noteSaveTimer) clearTimeout(noteSaveTimer);
+            noteSaveTimer = setTimeout(() => noteSavedEl.classList.add('opacity-0'), 1400);
+        });
+
+        // =========================================================================
+        // 5. EVENT LISTENERS UI, DAGU ACCORDION, MIKROFON & MODE WIDGET
+        // =========================================================================
+        // Pelacakan kursor ringan
+        window.addEventListener('mousemove', (e) => {
+            state.cursorX = (e.clientX / window.innerWidth) * 2 - 1;
+            state.cursorY = (e.clientY / window.innerHeight) * 2 - 1;
+        });
+
+        // Klik dagu robot -> Buka / Tutup Chat Accordion
+        document.getElementById('chin-trigger').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleChatAccordion();
+        });
+
+        document.getElementById('btn-close-accordion').addEventListener('click', () => {
+            toggleChatAccordion(false);
+        });
+
+        document.getElementById('btn-clear-chat').addEventListener('click', () => {
+            chatHistory = [{ role: 'system', content: SYSTEM_PROMPT }];
+            chatMessagesEl.innerHTML = '';
+            appendChatMessage('assistant', 'Riwayat chat dibersihkan! Siap untuk obrolan baru.');
+            playRobotBeep('chirp');
+        });
+
+        // Klik / elus kepala Kotaromiyabi (selain area dagu)
+        const petReplies = [
+            { text: 'Hehe, geli! Klik daguku kalau mau ngobrol dengan Kotaromiyabi ya!', expr: 'happy' },
+            { text: 'Halo bos! Aku siap membantu pekerjaanmu.', expr: 'wink' },
+            { text: 'Terima kasih sudah menyapaku!', expr: 'love' },
+            { text: 'Antenaku menangkap sinyal semangat hari ini!', expr: 'cool' }
+        ];
+        document.getElementById('robot-wrapper').addEventListener('click', () => {
+            const pick = petReplies[Math.floor(Math.random() * petReplies.length)];
+            say(pick.text, pick.expr, 3000);
+        });
+
+        // Form Chat & Prompt Cepat
+        document.getElementById('chat-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('chat-input');
+            const val = input.value;
+            input.value = '';
+            handleUserCommand(val);
+        });
+
+        document.querySelectorAll('.prompt-chip').forEach((chip) => {
+            chip.addEventListener('click', () => {
+                handleUserCommand(chip.dataset.prompt);
+            });
+        });
+
+        // Tombol Mikrofon (Web Speech API dengan fallback simulasi listening)
+        const btnMic = document.getElementById('btn-mic');
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'id-ID';
+            recognition.interimResults = false;
+            recognition.onresult = (e) => {
+                const transcript = e.results[0][0].transcript;
+                handleUserCommand(transcript);
+            };
+            recognition.onerror = () => {
+                setAssistantMode('idle');
+            };
+            recognition.onend = () => {
+                if (state.mode === 'listening') setAssistantMode('idle');
+            };
+        }
+
+        btnMic.addEventListener('click', () => {
+            if (state.mode === 'listening') {
+                if (recognition) {
+                    try { recognition.stop(); } catch (e) {}
+                }
+                setAssistantMode('idle');
+                return;
+            }
+            setAssistantMode('listening');
+            playRobotBeep('listen');
+            speechText.textContent = 'Aku sedang mendengarkan... silakan berbicara!';
+
+            if (recognition) {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    setTimeout(() => { if (state.mode === 'listening') setAssistantMode('idle'); }, 3500);
+                }
+            } else {
+                setTimeout(() => {
+                    if (state.mode === 'listening') {
+                        say('Mikrofon suara belum didukung browser ini, silakan ketik di kotak chat ya!', 'curious', 3600);
+                    }
+                }, 2200);
+            }
+        });
+
+        // Tab Switcher
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                document.querySelectorAll('.tab-btn').forEach((b) => {
+                    b.classList.remove('bg-sky-500', 'text-slate-950');
+                    b.classList.add('text-slate-400');
+                });
+                btn.classList.add('bg-sky-500', 'text-slate-950');
+                btn.classList.remove('text-slate-400');
+
+                document.querySelectorAll('.tab-content').forEach((c) => c.classList.add('hidden'));
+                document.getElementById('tab-' + target).classList.remove('hidden');
+            });
+        });
+
+        // Tombol Status & Ekspresi
+        document.querySelectorAll('.state-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const m = btn.dataset.state;
+                setAssistantMode(m);
+                playRobotBeep(m === 'listening' ? 'listen' : (m === 'thinking' ? 'think' : 'chirp'));
+            });
+        });
+
+        document.querySelectorAll('.expr-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setAssistantMode('idle');
+                setExpression(btn.dataset.expr);
+                playRobotBeep('chirp');
+            });
+        });
+
+        // Checkbox Pengaturan Performa & Interaksi
+        document.getElementById('opt-cursor').addEventListener('change', (e) => {
+            state.trackCursor = e.target.checked;
+        });
+        document.getElementById('opt-bubble').addEventListener('change', (e) => {
+            state.showBubble = e.target.checked;
+            speechBubble.classList.toggle('hidden', !state.showBubble);
+        });
+        document.getElementById('opt-eco').addEventListener('change', (e) => {
+            state.ecoMode = e.target.checked;
+            statusText.textContent = state.ecoMode ? 'Siaga · Eco 30 FPS' : 'Siaga · Hemat CPU';
+        });
+
+        // Toggle Suara Robot
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            state.soundEnabled = !state.soundEnabled;
+            document.getElementById('sound-icon').textContent = state.soundEnabled ? '🔊' : '🔇';
+            if (state.soundEnabled) playRobotBeep('chirp');
+        });
+
+        // Ganti Tema Latar (Gelap -> Terang -> Chroma Key Hijau -> Transparan)
+        const themes = [
+            { cls: 'theme-dark', icon: '🌙' },
+            { cls: 'theme-light', icon: '☀️' },
+            { cls: 'theme-chroma', icon: '🟩' },
+            { cls: 'theme-transparent', icon: '🪟' }
+        ];
+        function applyTheme(idx) {
+            themes.forEach((th) => document.body.classList.remove(th.cls));
+            state.themeIdx = idx % themes.length;
+            document.body.classList.add(themes[state.themeIdx].cls);
+            document.getElementById('theme-icon').textContent = themes[state.themeIdx].icon;
+        }
+        document.getElementById('btn-theme').addEventListener('click', () => {
+            applyTheme(state.themeIdx + 1);
+        });
+
+        // Mode Widget Mini (Sembunyikan panel samping agar sangat ringkas di sudut layar)
+        const sidePanel = document.getElementById('side-panel');
+        function setWidgetMode(enabled) {
+            state.widgetMode = enabled;
+            sidePanel.classList.toggle('hidden', state.widgetMode);
+            document.getElementById('widget-label').textContent = state.widgetMode ? 'Tampilkan Panel' : 'Mode Widget';
+            document.getElementById('widget-icon').textContent = state.widgetMode ? '◧' : '🗗';
+            syncTauriWindowSize();
+        }
+        document.getElementById('btn-widget-mode').addEventListener('click', () => {
+            setWidgetMode(!state.widgetMode);
+        });
+
+        // =========================================================================
+        // 5B. INTEGRASI DESKTOP MELAYANG TAURI v2 (ALWAYS-ON-TOP, DRAG & RESIZE)
+        // =========================================================================
+        let tauriWindow = null;
+
+        async function syncTauriWindowSize() {
+            if (!state.isTauri || !tauriWindow) return;
+            try {
+                const LogicalSize = window.__TAURI__.dpi?.LogicalSize || window.__TAURI__.window?.LogicalSize;
+                if (!LogicalSize) return;
+                if (!state.widgetMode) {
+                    await tauriWindow.setSize(new LogicalSize(860, 620));
+                } else if (state.chatOpen) {
+                    await tauriWindow.setSize(new LogicalSize(420, 660));
+                } else {
+                    await tauriWindow.setSize(new LogicalSize(380, 365));
+                }
+            } catch (e) {
+                // Abaikan jika izin resize belum aktif
+            }
+        }
+
+        function initTauriDesktop() {
+            if (!window.__TAURI__ || !window.__TAURI__.window) return;
+            try {
+                state.isTauri = true;
+                tauriWindow = window.__TAURI__.window.getCurrentWindow();
+
+                // Otomatis masuk ke mode melayang transparan & ringkas saat dibuka sebagai aplikasi desktop
+                applyTheme(3); // theme-transparent
+                setWidgetMode(true);
+                tauriWindow.setAlwaysOnTop(true).catch(() => {});
+
+                // Tampilkan tombol Pin & Tutup khusus aplikasi desktop
+                const btnPin = document.getElementById('btn-pin');
+                const btnClose = document.getElementById('btn-close-app');
+                const dragHandle = document.getElementById('status-drag-handle');
+                btnPin.classList.remove('hidden');
+                btnClose.classList.remove('hidden');
+                dragHandle.classList.add('cursor-move');
+
+                // Drag jendela saat menahan klik kiri pada badge status
+                dragHandle.addEventListener('mousedown', (e) => {
+                    if (e.button === 0) tauriWindow.startDragging().catch(() => {});
+                });
+
+                // Toggle Always-on-Top (Pin)
+                btnPin.addEventListener('click', async () => {
+                    state.alwaysOnTop = !state.alwaysOnTop;
+                    try {
+                        await tauriWindow.setAlwaysOnTop(state.alwaysOnTop);
+                        btnPin.classList.toggle('bg-sky-500/25', state.alwaysOnTop);
+                        btnPin.classList.toggle('border-sky-400/60', state.alwaysOnTop);
+                        btnPin.classList.toggle('bg-slate-900/80', !state.alwaysOnTop);
+                        btnPin.classList.toggle('border-slate-700/60', !state.alwaysOnTop);
+                        document.getElementById('pin-icon').textContent = state.alwaysOnTop ? '📌' : '📍';
+                    } catch (e) {}
+                });
+
+                // Tombol tutup aplikasi desktop
+                btnClose.addEventListener('click', () => {
+                    tauriWindow.close().catch(() => {});
+                });
+
+                syncTauriWindowSize();
+            } catch (e) {
+                state.isTauri = false;
+            }
+        }
+
+        // =========================================================================
+        // 6. ANIMATION LOOP RINGAN (REQUESTANIMATIONFRAME + OPSIONAL 30 FPS ECO)
+        // =========================================================================
+        let lastFrameTime = performance.now();
+        let fpsFrames = 0;
+        let fpsLast = performance.now();
+        const startTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const elapsedMs = now - lastFrameTime;
+            // Jika mode hemat daya aktif, batasi ke ~30 FPS agar CPU makin adem
+            if (state.ecoMode && elapsedMs < 32) return;
+
+            const dt = Math.min(elapsedMs / 1000, 0.06);
+            lastFrameTime = now;
+            const t = (now - startTime) / 1000;
+
+            // 1. Hitung Target Gerakan Kepala & Antena
+            let targetX = state.trackCursor ? state.cursorX * 14 : Math.sin(t * 0.7) * 8;
+            let targetY = Math.sin(t * 2.1) * 5.5 + (state.trackCursor ? state.cursorY * 6 : 0);
+            let targetRot = state.trackCursor ? state.cursorX * 6 : Math.sin(t * 0.6) * 3;
+            let targetAntL = Math.sin(t * 2.4) * 9;
+            let targetAntR = -Math.sin(t * 2.4 + 0.5) * 9;
+
+            // Modifikasi gerak sesuai Ekspresi / Mode
+            if (state.expression === 'happy') {
+                targetY = -6 + Math.abs(Math.sin(t * 6.5)) * -8;
+                targetRot = Math.sin(t * 3.5) * 6;
+                targetAntL = Math.sin(t * 11) * 28;
+                targetAntR = -Math.sin(t * 11) * 28;
+            } else if (state.expression === 'laugh') {
+                targetY = Math.sin(t * 16) * 5;
+                targetRot = Math.sin(t * 8) * 5;
+                targetAntL = 18 + Math.sin(t * 14) * 18;
+                targetAntR = -18 - Math.sin(t * 14) * 18;
+            } else if (state.expression === 'curious') {
+                targetRot = 12;
+                targetAntL = 26;
+                targetAntR = -14;
+            } else if (state.expression === 'sleep') {
+                targetX = 0;
+                targetY = 12 + Math.sin(t * 1.1) * 2;
+                targetRot = 4;
+                targetAntL = -38;
+                targetAntR = 38;
+            } else if (state.expression === 'angry') {
+                targetX = Math.sin(t * 24) * 2.5;
+                targetY = 6;
+                targetAntL = -30;
+                targetAntR = 30;
+            } else if (state.expression === 'sad') {
+                targetY = 10;
+                targetRot = 6;
+                targetAntL = -42;
+                targetAntR = 42;
+            } else if (state.expression === 'dizzy') {
+                targetX = Math.cos(t * 4) * 12;
+                targetY = Math.sin(t * 4) * 8;
+                targetRot = Math.sin(t * 4) * 12;
+                targetAntL = Math.sin(t * 7) * 32;
+                targetAntR = Math.cos(t * 7) * 32;
+            } else if (state.expression === 'nod') {
+                targetY = Math.sin(t * 8) * 10;
+                targetAntL = Math.sin(t * 8) * 16;
+                targetAntR = -Math.sin(t * 8) * 16;
+            } else if (state.expression === 'dance') {
+                targetX = Math.cos(t * 3.5) * 16;
+                targetY = Math.sin(t * 7) * 9;
+                targetRot = Math.sin(t * 3.5) * 11;
+                targetAntL = Math.sin(t * 9) * 34;
+                targetAntR = Math.cos(t * 9) * 34;
+            }
+
+            if (state.mode === 'listening') {
+                targetAntL = 16 + Math.sin(t * 7) * 10;
+                targetAntR = -16 - Math.sin(t * 7) * 10;
+            } else if (state.mode === 'thinking') {
+                targetRot = -8 + Math.sin(t * 2) * 3;
+                targetAntL = 22 + Math.sin(t * 4) * 8;
+                targetAntR = 12;
+            }
+
+            // 2. Interpolasi Halus (Damping)
+            const lerp = Math.min(1, dt * 8.5);
+            state.headX += (targetX - state.headX) * lerp;
+            state.headY += (targetY - state.headY) * lerp;
+            state.headRot += (targetRot - state.headRot) * lerp;
+            state.antL += (targetAntL - state.antL) * lerp;
+            state.antR += (targetAntR - state.antR) * lerp;
+
+            // 3. Logika Kedipan Mata Otomatis
+            const blinkable = ['normal', 'curious', 'sad', 'cool', 'nod'];
+            if (!state.isBlinking && blinkable.includes(state.expression)) {
+                state.nextBlink -= dt;
+                if (state.nextBlink <= 0) {
+                    state.isBlinking = true;
+                    state.blinkPhase = 0;
+                    state.nextBlink = 2.4 + Math.random() * 3.4;
+                }
+            }
+            if (state.isBlinking) {
+                state.blinkPhase += dt * 12;
+                state.blinkVal = Math.sin(Math.min(state.blinkPhase, Math.PI));
+                if (state.blinkPhase >= Math.PI) {
+                    state.isBlinking = false;
+                    state.blinkVal = 0;
+                }
+            } else {
+                state.blinkVal = 0;
+            }
+
+            // 4. Terapkan Transformasi ke Elemen SVG (Kepala & Antena saja)
+            headGroup.setAttribute(
+                'transform',
+                `translate(${state.headX.toFixed(2)}, ${state.headY.toFixed(2)}) rotate(${state.headRot.toFixed(2)}, 210, 195)`
+            );
+            antennaLeft.setAttribute('transform', `translate(110, 128) rotate(${state.antL.toFixed(2)})`);
+            antennaRight.setAttribute('transform', `translate(310, 128) rotate(${state.antR.toFixed(2)})`);
+
+            // Skala bayangan melayang mengikuti gerakan vertikal kepala
+            const shadowRx = 82 - state.headY * 0.45;
+            floorShadow.setAttribute('rx', shadowRx.toFixed(1));
+            floorShadow.setAttribute('cx', (210 + state.headX * 0.5).toFixed(1));
+
+            // 5. Render Wajah OLED
+            renderFace(t);
+
+            // 6. Hitung & Tampilkan FPS
+            fpsFrames++;
+            if (now - fpsLast >= 600) {
+                const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+                const fpsBadge = document.getElementById('fps-badge');
+                if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
+                fpsFrames = 0;
+                fpsLast = now;
+            }
+        }
+
+        // Mulai animasi setelah halaman siap
+        window.onload = function () {
+            updatePomoUI();
+            initTauriDesktop();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
