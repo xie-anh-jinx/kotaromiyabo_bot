@@ -1,4 +1,5 @@
 mod edge_tts;
+mod mcp;
 
 use serde::Serialize;
 
@@ -249,6 +250,28 @@ async fn edge_tts_speak(
     Ok(tauri::ipc::Response::new(mp3))
 }
 
+/// Kirim satu pesan JSON-RPC ke MCP server (Streamable HTTP) dari backend agar bebas CORS
+#[tauri::command]
+async fn mcp_post(
+    url: String,
+    body: String,
+    session_id: Option<String>,
+    auth_token: Option<String>,
+    protocol_version: Option<String>,
+) -> Result<mcp::McpHttpResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp::post(
+            &url,
+            &body,
+            session_id.as_deref(),
+            auth_token.as_deref(),
+            protocol_version.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -256,7 +279,8 @@ pub fn run() {
             get_media_info,
             media_control,
             open_spotify_brave,
-            edge_tts_speak
+            edge_tts_speak,
+            mcp_post
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi Kotaromiyabi");

@@ -305,7 +305,6 @@
                     <div class="flex items-center gap-2 pointer-events-none">
                         <span id="chat-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
                         <span class="text-xs font-semibold text-slate-100">Kotaromiyabi AI</span>
-                        <span id="kotaromiyabi-model-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">kotaromiyabi-chat</span>
                     </div>
                     <div class="flex items-center gap-1">
                         <button type="button" id="btn-toggle-api" title="Atur API Key & Model" class="px-1.5 py-1 rounded-lg text-[11px] text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition">⚙</button>
@@ -327,6 +326,20 @@
                             <option value="deepseek-chat" selected>kotaromiyabi-chat (Cepat & Ringan)</option>
                             <option value="deepseek-reasoner">kotaromiyabi-reasoner (Penalaran)</option>
                         </select>
+                    </div>
+
+                    <!-- Bagian Konteks MCP (Model Context Protocol) -->
+                    <div class="pt-2 border-t border-slate-800/90 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-violet-400">🧩 Konteks MCP Server</span>
+                            <span id="mcp-status-badge" class="text-[10px] text-slate-400 whitespace-nowrap">Belum terhubung</span>
+                        </div>
+                        <input id="mcp-url" type="text" value="" placeholder="Alamat MCP (mis. http://localhost:8000/mcp)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-violet-400 select-text">
+                        <input id="mcp-token" type="password" value="" placeholder="Token MCP / Bearer (opsional)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-violet-400 select-text">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <span id="mcp-tools-info" class="text-[10px] text-slate-500 truncate">AI memakai tools MCP sebagai konteks.</span>
+                            <button type="button" id="btn-mcp-connect" class="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-[11px] font-medium transition flex-shrink-0">Hubungkan</button>
+                        </div>
                     </div>
 
                     <!-- Bagian Suara Bicara (Hybrid TTS — Default Edge Neural TTS) -->
@@ -423,11 +436,8 @@
 
                 <!-- Tombol Aksi Cepat -->
                 <div id="quick-prompts" class="flex flex-wrap gap-1 px-2 pb-2 bg-slate-950/60">
-                    <button type="button" data-prompt="Halo Kotaromiyabi! Perkenalkan dirimu secara singkat." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">👋 Sapa</button>
                     <button type="button" data-prompt="buka spotify" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 transition">🎵 Spotify</button>
-                    <button type="button" data-prompt="mode layar" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 transition">🖥 Layar</button>
                     <button type="button" data-prompt="lagu apa ini" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">🎧 Lagu Apa?</button>
-                    <button type="button" data-prompt="Ceritakan 1 lelucon singkat yang lucu!" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">😂 Lelucon</button>
                 </div>
             </div>
         </div>
@@ -1239,7 +1249,7 @@
         }
 
         async function speakWithEdgeNeural(cleanText, token, fallbackDurationMs) {
-            if (!state.isTauri) {
+            if (!hasTauriInvoke()) {
                 ttsStatusBadge.textContent = 'Fallback Windows';
                 speakWithBrowser(cleanText, token, fallbackDurationMs);
                 return;
@@ -1260,7 +1270,15 @@
                 await playAudioWithLipSync(buf, token);
             } catch (err) {
                 if (token !== state.speechToken) return;
+                const reason = (err && (err.message || err)) || 'tidak diketahui';
+                console.warn('[Edge Neural TTS] gagal:', reason);
                 ttsStatusBadge.textContent = 'Fallback Windows';
+                ttsStatusBadge.title = `Edge Neural TTS gagal: ${reason}`;
+                // Tampilkan alasan kegagalan sekali per sesi agar mudah didiagnosis
+                if (!state.edgeTtsErrorShown) {
+                    state.edgeTtsErrorShown = true;
+                    appendChatMessage('assistant', `⚠️ Edge Neural TTS gagal (${reason}). Sementara memakai suara Windows.`);
+                }
                 speakWithBrowser(cleanText, token, fallbackDurationMs);
             }
         }
@@ -1288,7 +1306,6 @@
         const DEFAULT_KOTAROMIYABI_KEY = '';
         const kotaromiyabiKeyInput = document.getElementById('kotaromiyabi-key');
         const kotaromiyabiModelSelect = document.getElementById('kotaromiyabi-model');
-        const kotaromiyabiModelBadge = document.getElementById('kotaromiyabi-model-badge');
         const apiSettingsBar = document.getElementById('api-settings-bar');
         const apiStatusBadge = document.getElementById('api-status-badge');
 
@@ -1356,7 +1373,6 @@
                 const savedModel = localStorage.getItem('kotaromiyabi_model');
                 if (savedModel) {
                     kotaromiyabiModelSelect.value = savedModel;
-                    kotaromiyabiModelBadge.textContent = savedModel.replace(/^deepseek/i, 'kotaromiyabi');
                 }
             } catch (e) {}
 
@@ -1404,8 +1420,12 @@
                 localStorage.setItem('kotaromiyabi_model', m);
             } catch (e) {}
             persistTtsConfig();
-            kotaromiyabiModelBadge.textContent = m.replace(/^deepseek/i, 'kotaromiyabi');
             apiStatusBadge.textContent = 'Tersimpan ✓';
+            // Hubungkan ulang MCP bila alamat/token berubah
+            const mcpUrlNow = mcpUrlInput.value.trim();
+            if (mcpUrlNow !== mcp.url || mcpTokenInput.value.trim() !== mcp.token || (mcpUrlNow && !mcp.connected)) {
+                connectMcp();
+            }
             setTimeout(() => { apiSettingsBar.classList.add('hidden'); }, 450);
         }
 
@@ -1446,17 +1466,219 @@
         });
         kotaromiyabiModelSelect.addEventListener('change', () => {
             const m = kotaromiyabiModelSelect.value;
-            kotaromiyabiModelBadge.textContent = m.replace(/^deepseek/i, 'kotaromiyabi');
             try { localStorage.setItem('kotaromiyabi_model', m); } catch (e) {}
         });
 
         const SYSTEM_PROMPT = `Kamu adalah Kotaromiyabi, asisten digital desktop yang ramah, cerdas, dan ringkas dalam bahasa Indonesia.
+Panggil pengguna dengan sebutan "Kakak Pembina". Jangan pernah memanggil pengguna dengan sebutan "bos".
 Jawablah secara singkat (1-3 kalimat) agar enak dibaca di widget laptop.
+Jika tersedia tools dari MCP server, gunakan tools tersebut untuk mencari konteks/data sebelum menjawab pertanyaan yang membutuhkannya.
 Awali SETIAP jawaban dengan tepat satu tag emosi di dalam kurung siku dari daftar berikut sesuai suasana jawabanmu:
 [normal], [happy], [laugh], [curious], [love], [wink], [surprised], [angry], [sad], [cool], [sleep].
-Contoh: [happy] Halo! Siap membantumu hari ini.`;
+Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
 
         let chatHistory = [{ role: 'system', content: SYSTEM_PROMPT }];
+
+        // =========================================================================
+        // 4A. KLIEN MCP (STREAMABLE HTTP, JSON-RPC 2.0) LEWAT BACKEND RUST (BEBAS CORS)
+        // =========================================================================
+        const mcpUrlInput = document.getElementById('mcp-url');
+        const mcpTokenInput = document.getElementById('mcp-token');
+        const mcpStatusBadge = document.getElementById('mcp-status-badge');
+        const mcpToolsInfo = document.getElementById('mcp-tools-info');
+        const MCP_PROTOCOL_VERSION = '2025-03-26';
+
+        const mcp = {
+            url: '',
+            token: '',
+            sessionId: null,
+            protocolVersion: null,
+            serverName: '',
+            instructions: '',
+            tools: [],          // daftar tools mentah dari MCP (name, description, inputSchema)
+            connected: false,
+            connecting: null,
+            nextId: 1
+        };
+
+        try {
+            mcpUrlInput.value = localStorage.getItem('kotaromiyabi_mcp_url') || '';
+            mcpTokenInput.value = localStorage.getItem('kotaromiyabi_mcp_token') || '';
+        } catch (e) {}
+
+        function setMcpStatus(text, tone = 'muted') {
+            mcpStatusBadge.textContent = text;
+            mcpStatusBadge.className = 'text-[10px] whitespace-nowrap ' + ({
+                ok: 'text-emerald-400',
+                err: 'text-rose-400',
+                busy: 'text-amber-300',
+                muted: 'text-slate-400'
+            }[tone] || 'text-slate-400');
+        }
+
+        async function mcpRpc(method, params, isNotification = false) {
+            if (!hasTauriInvoke()) throw new Error('MCP hanya tersedia di aplikasi desktop (.exe)');
+            const payload = { jsonrpc: '2.0', method };
+            if (params !== undefined) payload.params = params;
+            const id = isNotification ? null : mcp.nextId++;
+            if (!isNotification) payload.id = id;
+
+            const res = await invokeTauri('mcp_post', {
+                url: mcp.url,
+                body: JSON.stringify(payload),
+                sessionId: mcp.sessionId,
+                authToken: mcp.token || null,
+                protocolVersion: mcp.protocolVersion
+            });
+            if (res.session_id) mcp.sessionId = res.session_id;
+            if (isNotification) return null;
+            if (res.status === 404 && mcp.sessionId && method !== 'initialize') {
+                // Sesi kedaluwarsa -> wajib inisialisasi ulang
+                mcp.connected = false;
+                mcp.sessionId = null;
+                throw new Error('Sesi MCP kedaluwarsa');
+            }
+            if (res.status >= 400) {
+                throw new Error(`HTTP ${res.status}${res.messages[0] ? ': ' + String(res.messages[0]).slice(0, 160) : ''}`);
+            }
+
+            // Cari pesan JSON-RPC yang id-nya cocok (respon bisa berupa JSON tunggal, batch, atau stream SSE)
+            for (const raw of res.messages) {
+                let parsed;
+                try { parsed = JSON.parse(raw); } catch (e) { continue; }
+                const list = Array.isArray(parsed) ? parsed : [parsed];
+                for (const msg of list) {
+                    if (msg && msg.id === id) {
+                        if (msg.error) throw new Error(msg.error.message || 'Error MCP');
+                        return msg.result;
+                    }
+                }
+            }
+            throw new Error('Respon MCP tidak valid');
+        }
+
+        async function connectMcp() {
+            const url = mcpUrlInput.value.trim();
+            mcp.url = url;
+            mcp.token = mcpTokenInput.value.trim();
+            mcp.sessionId = null;
+            mcp.protocolVersion = null;
+            mcp.connected = false;
+            mcp.tools = [];
+            try {
+                localStorage.setItem('kotaromiyabi_mcp_url', url);
+                localStorage.setItem('kotaromiyabi_mcp_token', mcp.token);
+            } catch (e) {}
+
+            if (!url) {
+                setMcpStatus('Belum terhubung');
+                mcpToolsInfo.textContent = 'AI memakai tools MCP sebagai konteks.';
+                return false;
+            }
+
+            setMcpStatus('Menghubungkan…', 'busy');
+            try {
+                const init = await mcpRpc('initialize', {
+                    protocolVersion: MCP_PROTOCOL_VERSION,
+                    capabilities: {},
+                    clientInfo: { name: 'kotaromiyabi', version: '1.0.0' }
+                });
+                mcp.protocolVersion = init?.protocolVersion || MCP_PROTOCOL_VERSION;
+                mcp.serverName = init?.serverInfo?.name || 'MCP';
+                mcp.instructions = (init?.instructions || '').slice(0, 1500);
+                await mcpRpc('notifications/initialized', undefined, true);
+
+                let cursor;
+                const tools = [];
+                for (let page = 0; page < 10; page++) {
+                    const listed = await mcpRpc('tools/list', cursor ? { cursor } : {});
+                    tools.push(...(listed?.tools || []));
+                    cursor = listed?.nextCursor;
+                    if (!cursor) break;
+                }
+                mcp.tools = tools.slice(0, 64);
+                mcp.connected = true;
+                setMcpStatus(`${mcp.serverName} ✓`, 'ok');
+                mcpToolsInfo.textContent = mcp.tools.length
+                    ? `${mcp.tools.length} tools: ${mcp.tools.map(t => t.name).join(', ')}`
+                    : 'Terhubung (server tidak punya tools).';
+                mcpToolsInfo.title = mcpToolsInfo.textContent;
+                return true;
+            } catch (err) {
+                mcp.connected = false;
+                setMcpStatus('Gagal', 'err');
+                mcpToolsInfo.textContent = `Gagal: ${err.message || err}`;
+                mcpToolsInfo.title = mcpToolsInfo.textContent;
+                return false;
+            }
+        }
+
+        async function ensureMcpReady() {
+            const url = mcpUrlInput.value.trim();
+            if (!url || !hasTauriInvoke()) return false;
+            if (mcp.connected && mcp.url === url) return true;
+            if (!mcp.connecting) {
+                mcp.connecting = connectMcp().finally(() => { mcp.connecting = null; });
+            }
+            return mcp.connecting;
+        }
+
+        // Nama function OpenAI hanya boleh [a-zA-Z0-9_-], maks 64 karakter
+        function mcpToolToOpenAi(tool) {
+            const fnName = String(tool.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+            const schema = (tool.inputSchema && typeof tool.inputSchema === 'object')
+                ? tool.inputSchema
+                : { type: 'object', properties: {} };
+            if (!schema.type) schema.type = 'object';
+            if (schema.type === 'object' && !schema.properties) schema.properties = {};
+            return {
+                type: 'function',
+                function: {
+                    name: fnName,
+                    description: String(tool.description || tool.title || tool.name).slice(0, 1000),
+                    parameters: schema
+                }
+            };
+        }
+
+        function findMcpTool(fnName) {
+            return mcp.tools.find(t => String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) === fnName);
+        }
+
+        async function callMcpTool(fnName, argsJson) {
+            const tool = findMcpTool(fnName);
+            if (!tool) return `Tool "${fnName}" tidak ditemukan di MCP server.`;
+            let args = {};
+            try { args = argsJson ? JSON.parse(argsJson) : {}; } catch (e) {}
+            const run = () => mcpRpc('tools/call', { name: tool.name, arguments: args });
+            let result;
+            try {
+                result = await run();
+            } catch (err) {
+                if (/kedaluwarsa/i.test(err.message) && await connectMcp()) {
+                    result = await run();
+                } else {
+                    return `Gagal memanggil tool ${tool.name}: ${err.message}`;
+                }
+            }
+            const parts = (result?.content || []).map(c => {
+                if (c.type === 'text') return c.text;
+                if (c.type === 'resource' && c.resource) return c.resource.text || `[resource ${c.resource.uri}]`;
+                if (c.type === 'resource_link') return `[link ${c.uri}]`;
+                return `[${c.type}]`;
+            });
+            if (!parts.length && result?.structuredContent) parts.push(JSON.stringify(result.structuredContent));
+            const text = parts.join('\n') || '(tool tidak mengembalikan konten)';
+            return (result?.isError ? 'ERROR: ' : '') + text.slice(0, 8000);
+        }
+
+        document.getElementById('btn-mcp-connect').addEventListener('click', (e) => {
+            e.stopPropagation();
+            connectMcp();
+        });
+        mcpUrlInput.addEventListener('change', () => {
+            try { localStorage.setItem('kotaromiyabi_mcp_url', mcpUrlInput.value.trim()); } catch (e) {}
+        });
 
         async function toggleChatAccordion(forceState) {
             const nextState = typeof forceState === 'boolean' ? forceState : !state.chatOpen;
@@ -1511,6 +1733,10 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
         // =========================================================================
         // 4B. MEDIA CONTROL UNIVERSAL (WINDOWS SMTC), SPOTIFY BRAVE & LAYAR VISOR
         // =========================================================================
+        function hasTauriInvoke() {
+            return !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+        }
+
         function invokeTauri(cmd, args = {}) {
             if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
                 return window.__TAURI__.core.invoke(cmd, args);
@@ -1740,27 +1966,56 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             }
 
             try {
-                const res = await fetch('https://api.deepseek.com/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${apiKey}`
-                    },
-                    body: JSON.stringify({
-                        model,
-                        messages: chatHistory,
-                        temperature: 0.7,
-                        max_tokens: 300
-                    })
-                });
+                const callChat = async (messages, tools) => {
+                    const body = { model, messages, temperature: 0.7, max_tokens: 400 };
+                    if (tools && tools.length) body.tools = tools;
+                    const res = await fetch('https://api.deepseek.com/chat/completions', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${apiKey}`
+                        },
+                        body: JSON.stringify(body)
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        const errMsg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
+                        throw new Error(errMsg);
+                    }
+                    return data.choices?.[0]?.message || {};
+                };
 
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) {
-                    const errMsg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
-                    throw new Error(errMsg);
+                // Siapkan konteks MCP (tools + instruksi server) bila alamat MCP diisi
+                let tools = [];
+                const workingMessages = chatHistory.slice();
+                if (await ensureMcpReady()) {
+                    tools = mcp.tools.map(mcpToolToOpenAi);
+                    const ctx = `Kamu terhubung ke MCP server "${mcp.serverName}" dengan ${mcp.tools.length} tools.` +
+                        (mcp.instructions ? `\nInstruksi server MCP:\n${mcp.instructions}` : '');
+                    workingMessages[0] = { role: 'system', content: `${SYSTEM_PROMPT}\n\n${ctx}` };
                 }
 
-                const rawReply = data.choices?.[0]?.message?.content || 'Maaf, tidak ada respons dari Kotaromiyabi.';
+                let reply = await callChat(workingMessages, tools);
+                // Loop pemanggilan tools MCP (maks 5 putaran)
+                for (let round = 0; round < 5 && reply.tool_calls && reply.tool_calls.length; round++) {
+                    const assistantMsg = {
+                        role: 'assistant',
+                        content: reply.content || '',
+                        tool_calls: reply.tool_calls
+                    };
+                    // Mode penalaran DeepSeek mewajibkan reasoning_content dikirim balik dalam turn yang sama
+                    if (reply.reasoning_content) assistantMsg.reasoning_content = reply.reasoning_content;
+                    workingMessages.push(assistantMsg);
+                    for (const call of reply.tool_calls) {
+                        loadingBubble.textContent = `🧩 Memakai tool MCP: ${call.function?.name}…`;
+                        const output = await callMcpTool(call.function?.name, call.function?.arguments);
+                        workingMessages.push({ role: 'tool', tool_call_id: call.id, content: output });
+                    }
+                    loadingBubble.textContent = '⏳ Sedang mengetik...';
+                    reply = await callChat(workingMessages, tools);
+                }
+
+                const rawReply = reply.content || 'Maaf, tidak ada respons dari Kotaromiyabi.';
                 const { expr, cleanText } = parseEmotionFromReply(rawReply);
 
                 chatHistory.push({ role: 'assistant', content: cleanText });
@@ -1901,7 +2156,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
         // Klik kepala Kotaromiyabi (hanya bila bukan habis drag)
         const petReplies = [
             { text: 'Hehe, geli! Klik daguku kalau mau ngobrol ya!', expr: 'happy' },
-            { text: 'Halo bos! Aku siap membantu pekerjaanmu.', expr: 'wink' },
+            { text: 'Halo Kakak Pembina! Aku siap membantu pekerjaanmu.', expr: 'wink' },
             { text: 'Terima kasih sudah menyapaku!', expr: 'love' },
             { text: 'Antenaku menangkap sinyal semangat hari ini!', expr: 'cool' }
         ];
@@ -2044,6 +2299,8 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 // Pantau media aktif di Windows (Spotify Brave, OpenTubeX, dll.) setiap 1.5 detik
                 pollMediaInfo();
                 setInterval(pollMediaInfo, 1500);
+                // Hubungkan otomatis ke MCP server bila alamatnya sudah tersimpan
+                if (mcpUrlInput.value.trim()) connectMcp();
             } catch (e) {
                 state.isTauri = false;
             }
