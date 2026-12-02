@@ -475,6 +475,7 @@
             speechToken: 0,        // ID sesi bicara agar batal secara bersih
             visorMode: 'auto',     // 'auto' | 'screen' | 'face'
             screenNote: '',        // keterangan kustom untuk ditampilkan di layar visor
+            singResumeAt: 0,       // timestamp (ms) kapan bot boleh kembali meniru mimik menyanyi
             media: {
                 active: false,
                 title: '',
@@ -683,6 +684,72 @@
             `;
         }
 
+        const SING_RESUME_DELAY_MS = 2 * 60 * 1000; // 2 menit sebelum kembali meniru mimik menyanyi
+
+        function isSinging() {
+            return !shouldShowVisorScreen()
+                && state.mode === 'idle'
+                && state.expression === 'normal'
+                && state.media.active
+                && state.media.status === 'playing'
+                && Date.now() >= state.singResumeAt;
+        }
+
+        function renderSingingFace(t) {
+            const color = '#34d399';
+            if (chinPill) chinPill.setAttribute('stroke', color);
+            faceBlush.setAttribute('opacity', '0.72');
+
+            const lx = 160, rx = 260, ey = 188;
+            const mx = 210, my = 230;
+            const beat = Math.sin(t * 5.6);
+            const eyeBounce = beat * 2.5;
+
+            // Mata bergantian antara senang tertutup (^ ^) saat reff/nada tinggi dan mata berbinar
+            let eyesSVG = '';
+            if (Math.sin(t * 1.15) > 0.1) {
+                eyesSVG = `
+                    <path d="M${lx - 20} ${ey + 8 + eyeBounce} Q${lx} ${ey - 17 + eyeBounce} ${lx + 20} ${ey + 8 + eyeBounce}" fill="none" stroke="${color}" stroke-width="7.8" stroke-linecap="round"/>
+                    <path d="M${rx - 20} ${ey + 8 + eyeBounce} Q${rx} ${ey - 17 + eyeBounce} ${rx + 20} ${ey + 8 + eyeBounce}" fill="none" stroke="${color}" stroke-width="7.8" stroke-linecap="round"/>
+                `;
+            } else {
+                const swayX = Math.sin(t * 2.8) * 4;
+                const swayY = -2 + Math.cos(t * 2.8) * 2;
+                eyesSVG = `
+                    <ellipse cx="${(lx + swayX).toFixed(1)}" cy="${(ey + swayY).toFixed(1)}" rx="19" ry="20" fill="${color}"/>
+                    <circle cx="${(lx + swayX + 6).toFixed(1)}" cy="${(ey + swayY - 6).toFixed(1)}" r="5.2" fill="#ffffff"/>
+                    <circle cx="${(lx + swayX - 5).toFixed(1)}" cy="${(ey + swayY + 6).toFixed(1)}" r="2.6" fill="#ffffff" opacity="0.8"/>
+                    <ellipse cx="${(rx + swayX).toFixed(1)}" cy="${(ey + swayY).toFixed(1)}" rx="19" ry="20" fill="${color}"/>
+                    <circle cx="${(rx + swayX + 6).toFixed(1)}" cy="${(ey + swayY - 6).toFixed(1)}" r="5.2" fill="#ffffff"/>
+                    <circle cx="${(rx + swayX - 5).toFixed(1)}" cy="${(ey + swayY + 6).toFixed(1)}" r="2.6" fill="#ffffff" opacity="0.8"/>
+                `;
+            }
+
+            // Mulut menyanyi: berubah dinamis mengikuti suku kata & vibrato (O / o / senyum nyanyi)
+            const phrase = (Math.sin(t * 2.3) + 1) * 0.5;
+            const syllable = Math.abs(Math.sin(t * 8.4) * Math.cos(t * 3.9));
+            const openAmt = Math.min(1, 0.2 + syllable * (0.45 + phrase * 0.55));
+            const mRx = 11 + (1 - phrase * 0.35) * 11 * openAmt;
+            const mRy = 5.5 + openAmt * 13.5;
+
+            let mouthSVG = `<ellipse cx="${mx}" cy="${(my + 2).toFixed(1)}" rx="${mRx.toFixed(1)}" ry="${mRy.toFixed(1)}" fill="${color}"/>`;
+            if (mRy > 10.5) {
+                mouthSVG += `<ellipse cx="${mx}" cy="${(my + 2 + mRy * 0.36).toFixed(1)}" rx="${(mRx * 0.55).toFixed(1)}" ry="${(mRy * 0.32).toFixed(1)}" fill="#fb7185"/>`;
+            }
+
+            // Not musik neon melayang lembut di sudut visor
+            const n1 = (t * 0.65) % 1;
+            const n2 = (t * 0.65 + 0.5) % 1;
+            const fxSVG = `
+                <text x="${(122 + Math.sin(t * 3) * 4).toFixed(1)}" y="${(196 - n1 * 38).toFixed(1)}" fill="#7dd3fc" font-size="16" font-weight="700" opacity="${(Math.sin(n1 * Math.PI)).toFixed(2)}">♪</text>
+                <text x="${(286 + Math.cos(t * 3.2) * 4).toFixed(1)}" y="${(202 - n2 * 40).toFixed(1)}" fill="#34d399" font-size="15" font-weight="700" opacity="${(Math.sin(n2 * Math.PI)).toFixed(2)}">♫</text>
+            `;
+
+            eyesLayer.innerHTML = eyesSVG;
+            mouthLayer.innerHTML = mouthSVG;
+            fxLayer.innerHTML = fxSVG;
+        }
+
         function renderFace(t) {
             if (shouldShowVisorScreen()) {
                 faceModeGroup.setAttribute('display', 'none');
@@ -692,6 +759,11 @@
             }
             faceModeGroup.setAttribute('display', 'inline');
             screenModeGroup.setAttribute('display', 'none');
+
+            if (isSinging()) {
+                renderSingingFace(t);
+                return;
+            }
 
             const color = getActiveColor(t);
             const open = Math.max(0.08, 1 - state.blinkVal * 0.92);
@@ -1477,8 +1549,22 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             }
             if (/^(mode wajah|tampilkan wajah|tampilkan mata|mode mata)$/.test(low)) {
                 state.screenNote = '';
+                state.singResumeAt = 0;
                 setVisorMode('face');
-                const reply = 'Oke, kembali ke mode wajah mata dan mulut!';
+                const reply = state.media.status === 'playing'
+                    ? 'Oke, mode wajah aktif! Aku ikut nyanyi bareng lagumu ya!'
+                    : 'Oke, kembali ke mode wajah mata dan mulut!';
+                appendChatMessage('assistant', reply);
+                say(reply, 'happy', 2400);
+                return true;
+            }
+            if (/^(nyanyi|ikut nyanyi|mode nyanyi)$/.test(low)) {
+                state.screenNote = '';
+                state.singResumeAt = 0;
+                setVisorMode('face');
+                const reply = state.media.status === 'playing'
+                    ? 'Siap! Aku langsung ikut nyanyi nih!'
+                    : 'Mode wajah aktif! Putar lagu di Spotify Brave nanti aku ikut nyanyi ya!';
                 appendChatMessage('assistant', reply);
                 say(reply, 'happy', 2400);
                 return true;
@@ -1675,6 +1761,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             e.stopPropagation();
             const order = ['auto', 'screen', 'face'];
             const next = order[(order.indexOf(state.visorMode) + 1) % order.length];
+            if (next === 'face') state.singResumeAt = 0;
             setVisorMode(next);
             const label = next === 'auto' ? 'Auto (Layar saat musik)' : (next === 'screen' ? 'Mode Layar aktif' : 'Mode Wajah aktif');
             showSpeechBubble(`🖥 ${label}`, 2200);
@@ -1769,6 +1856,19 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             if (suppressNextClick) {
                 suppressNextClick = false;
                 return;
+            }
+            // Jika sedang meniru mimik menyanyi, klik wajah langsung mengembalikan ke wajah normal (jeda 2 menit)
+            if (isSinging()) {
+                state.singResumeAt = Date.now() + SING_RESUME_DELAY_MS;
+                setExpression('normal');
+                setAssistantMode('idle');
+                playRobotBeep('chirp');
+                showSpeechBubble('Hehe, ketahuan nyanyi! Kembali normal dulu ya 😊', 2600);
+                return;
+            }
+            // Jika musik sedang diputar, perpanjang jeda wajah normal selama 2 menit setelah disapa
+            if (state.media.active && state.media.status === 'playing') {
+                state.singResumeAt = Date.now() + SING_RESUME_DELAY_MS;
             }
             const pick = petReplies[Math.floor(Math.random() * petReplies.length)];
             say(pick.text, pick.expr, 2800);
@@ -1970,12 +2070,19 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 targetRot = -8 + Math.sin(t * 2) * 3;
                 targetAntL = 22 + Math.sin(t * 4) * 8;
                 targetAntR = 12;
-            } else if (state.mode === 'idle' && state.media.status === 'playing' && state.expression === 'normal') {
-                // Goyangan lembut mengikuti musik saat Spotify / OpenTubeX sedang diputar
-                targetY = Math.sin(t * 5.2) * 5;
-                targetRot = Math.sin(t * 2.6) * 4.5;
-                targetAntL = Math.sin(t * 5.2) * 18;
-                targetAntR = -Math.sin(t * 5.2) * 18;
+            } else if (isSinging()) {
+                // Gerakan kepala & antena ikut irama saat meniru mimik menyanyi
+                targetX = Math.sin(t * 2.8) * 7;
+                targetY = Math.sin(t * 5.6) * 6;
+                targetRot = Math.sin(t * 2.8) * 6.5;
+                targetAntL = Math.sin(t * 5.6) * 24;
+                targetAntR = -Math.sin(t * 5.6) * 24;
+            } else if (shouldShowVisorScreen() && state.media.status === 'playing') {
+                // Goyangan halus saat mode layar musik aktif
+                targetY = Math.sin(t * 4.2) * 3;
+                targetRot = Math.sin(t * 2.1) * 2.5;
+                targetAntL = Math.sin(t * 4.2) * 14;
+                targetAntR = -Math.sin(t * 4.2) * 14;
             }
 
             const lerp = Math.min(1, dt * 8.5);
