@@ -338,7 +338,10 @@
                         <input id="mcp-token" type="password" value="" placeholder="Token MCP / Bearer (opsional)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-violet-400 select-text">
                         <div class="flex items-center justify-between gap-1.5">
                             <span id="mcp-tools-info" class="text-[10px] text-slate-500 truncate">AI memakai tools MCP sebagai konteks.</span>
-                            <button type="button" id="btn-mcp-connect" class="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-[11px] font-medium transition flex-shrink-0">Hubungkan</button>
+                            <div class="flex items-center gap-1 flex-shrink-0">
+                                <button type="button" id="btn-mcp-login" title="Login Akun MCP via Browser (OAuth)" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[11px] font-medium transition">🔑 Login</button>
+                                <button type="button" id="btn-mcp-connect" class="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-[11px] font-medium transition">Hubungkan</button>
+                            </div>
                         </div>
                     </div>
 
@@ -1480,13 +1483,14 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
         let chatHistory = [{ role: 'system', content: SYSTEM_PROMPT }];
 
         // =========================================================================
-        // 4A. KLIEN MCP (STREAMABLE HTTP, JSON-RPC 2.0) LEWAT BACKEND RUST (BEBAS CORS)
+        // 4A. KLIEN MCP (STREAMABLE HTTP + AUTO OAUTH 2.1 PKCE LOGIN) LEWAT RUST
         // =========================================================================
         const mcpUrlInput = document.getElementById('mcp-url');
         const mcpTokenInput = document.getElementById('mcp-token');
         const mcpStatusBadge = document.getElementById('mcp-status-badge');
         const mcpToolsInfo = document.getElementById('mcp-tools-info');
         const MCP_PROTOCOL_VERSION = '2025-03-26';
+        const MCP_AUTH_RE = /authentication required|unauthenticated|unauthorized|not authenticated|login required|sign[\s-]?in required|please sign[\s-]?in|connected accounts|invalid[_\s]token|token expired|jwt expired|session expired|belum terautentikasi|belum login|perlu login/i;
 
         const mcp = {
             url: '',
@@ -1498,13 +1502,27 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
             tools: [],          // daftar tools mentah dari MCP (name, description, inputSchema)
             connected: false,
             connecting: null,
+            loggingIn: null,
+            oauth: { url: '', refreshToken: '', clientId: '', clientSecret: '', tokenEndpoint: '' },
             nextId: 1
         };
 
         try {
             mcpUrlInput.value = localStorage.getItem('kotaromiyabi_mcp_url') || '';
             mcpTokenInput.value = localStorage.getItem('kotaromiyabi_mcp_token') || '';
+            const savedOauth = JSON.parse(localStorage.getItem('kotaromiyabi_mcp_oauth') || 'null');
+            if (savedOauth && typeof savedOauth === 'object') {
+                mcp.oauth = { ...mcp.oauth, ...savedOauth };
+            }
         } catch (e) {}
+
+        function persistMcpCredentials() {
+            try {
+                localStorage.setItem('kotaromiyabi_mcp_url', mcp.url);
+                localStorage.setItem('kotaromiyabi_mcp_token', mcp.token);
+                localStorage.setItem('kotaromiyabi_mcp_oauth', JSON.stringify(mcp.oauth));
+            } catch (e) {}
+        }
 
         function setMcpStatus(text, tone = 'muted') {
             mcpStatusBadge.textContent = text;
@@ -1514,6 +1532,73 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                 busy: 'text-amber-300',
                 muted: 'text-slate-400'
             }[tone] || 'text-slate-400');
+        }
+
+        function firstHttpUrlInText(text) {
+            if (!text) return null;
+            const m = String(text).match(/https?:\/\/[^\s"'<>)\]]+/i);
+            return m ? m[0].replace(/[.,;!?]+$/, '') : null;
+        }
+
+        function extractMetaWwwAuth(meta) {
+            if (!meta || typeof meta !== 'object') return null;
+            const raw = meta['mcp/www_authenticate'] || meta['www_authenticate'] || meta['wwwAuthenticate'];
+            if (Array.isArray(raw)) return raw.find(x => typeof x === 'string' && x.trim()) || null;
+            return (typeof raw === 'string' && raw.trim()) ? raw.trim() : null;
+        }
+
+        function extractHintAuthUrl(meta, structured, text) {
+            const candidates = [
+                meta?.authorization_url,
+                meta?.auth_url,
+                meta?.login_url,
+                meta?.url,
+                structured?.authorization_url,
+                structured?.auth_url,
+                structured?.login_url,
+                structured?.url,
+                firstHttpUrlInText(text)
+            ];
+            return candidates.find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim())) || null;
+        }
+
+        function renderMcpToolResultText(result) {
+            const parts = (result?.content || []).map(c => {
+                if (c.type === 'text') return c.text;
+                if (c.type === 'resource' && c.resource) return c.resource.text || `[resource ${c.resource.uri}]`;
+                if (c.type === 'resource_link') return `[link ${c.uri}]`;
+                return `[${c.type}]`;
+            });
+            if (!parts.length && result?.structuredContent) {
+                parts.push(JSON.stringify(result.structuredContent));
+            }
+            return parts.join('\n') || '(tool tidak mengembalikan konten)';
+        }
+
+        function inspectToolResultAuth(result, renderedText) {
+            const meta = result?._meta;
+            const structured = result?.structuredContent;
+            const wwwAuthenticate = extractMetaWwwAuth(meta);
+            const hintAuthUrl = extractHintAuthUrl(meta, structured, renderedText);
+
+            if (wwwAuthenticate) {
+                return { needed: true, wwwAuthenticate, hintAuthUrl };
+            }
+            if (result?.isError && MCP_AUTH_RE.test(renderedText)) {
+                return { needed: true, wwwAuthenticate: null, hintAuthUrl };
+            }
+            const structErr = structured && (structured.error || structured.message);
+            if (typeof structErr === 'string' && MCP_AUTH_RE.test(structErr)) {
+                return { needed: true, wwwAuthenticate: null, hintAuthUrl };
+            }
+            // Tangkap juga tool yang mengembalikan JSON {"error":"Authentication required"} tanpa isError=true
+            if (renderedText.length < 500 && (
+                /("error"\s*:\s*"|^\s*error\s*:\s*|^\s*)(authentication required|unauthenticated|unauthorized|not authenticated|login required|sign[\s-]?in required|please sign[\s-]?in|invalid[_\s]token|token expired)/i.test(renderedText) ||
+                /authentication required[\s\S]{0,120}connected accounts/i.test(renderedText)
+            )) {
+                return { needed: true, wwwAuthenticate: null, hintAuthUrl };
+            }
+            return { needed: false, wwwAuthenticate: null, hintAuthUrl: null };
         }
 
         async function mcpRpc(method, params, isNotification = false) {
@@ -1539,7 +1624,18 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                 throw new Error('Sesi MCP kedaluwarsa');
             }
             if (res.status >= 400) {
-                throw new Error(`HTTP ${res.status}${res.messages[0] ? ': ' + String(res.messages[0]).slice(0, 160) : ''}`);
+                const bodyPreview = res.messages[0] ? String(res.messages[0]).slice(0, 240) : '';
+                const err = new Error(`HTTP ${res.status}${bodyPreview ? ': ' + bodyPreview : ''}`);
+                err.httpStatus = res.status;
+                err.wwwAuthenticate = res.www_authenticate || null;
+                err.hintAuthUrl = firstHttpUrlInText(bodyPreview);
+                if (
+                    res.status === 401 ||
+                    (res.status === 403 && (res.www_authenticate || MCP_AUTH_RE.test(bodyPreview)))
+                ) {
+                    err.isAuthError = true;
+                }
+                throw err;
             }
 
             // Cari pesan JSON-RPC yang id-nya cocok (respon bisa berupa JSON tunggal, batch, atau stream SSE)
@@ -1549,7 +1645,22 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                 const list = Array.isArray(parsed) ? parsed : [parsed];
                 for (const msg of list) {
                     if (msg && msg.id === id) {
-                        if (msg.error) throw new Error(msg.error.message || 'Error MCP');
+                        if (msg.error) {
+                            const errMsg = msg.error.message || 'Error MCP';
+                            const err = new Error(errMsg);
+                            err.rpcCode = msg.error.code;
+                            err.wwwAuthenticate = extractMetaWwwAuth(msg.error.data) || res.www_authenticate || null;
+                            err.hintAuthUrl = extractHintAuthUrl(msg.error.data, null, errMsg);
+                            if (
+                                msg.error.code === 401 ||
+                                msg.error.code === -32001 ||
+                                err.wwwAuthenticate ||
+                                MCP_AUTH_RE.test(errMsg)
+                            ) {
+                                err.isAuthError = true;
+                            }
+                            throw err;
+                        }
                         return msg.result;
                     }
                 }
@@ -1557,7 +1668,99 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
             throw new Error('Respon MCP tidak valid');
         }
 
-        async function connectMcp() {
+        async function performMcpAutoLogin({ wwwAuthenticate = null, hintAuthUrl = null, onProgress = null } = {}) {
+            if (!hasTauriInvoke()) return { ok: false, reason: 'Bukan aplikasi desktop' };
+            const targetUrl = mcpUrlInput.value.trim() || mcp.url;
+            if (!targetUrl) return { ok: false, reason: 'Alamat MCP belum diisi' };
+            mcp.url = targetUrl;
+
+            if (mcp.loggingIn) return mcp.loggingIn;
+
+            mcp.loggingIn = (async () => {
+                // 1. Coba perbarui token diam-diam memakai refresh_token bila tersedia
+                if (
+                    mcp.oauth.url === targetUrl &&
+                    mcp.oauth.refreshToken &&
+                    mcp.oauth.tokenEndpoint &&
+                    mcp.oauth.clientId
+                ) {
+                    try {
+                        onProgress?.('🔄 Memperbarui sesi login MCP…');
+                        const refreshed = await invokeTauri('mcp_oauth_refresh', {
+                            tokenEndpoint: mcp.oauth.tokenEndpoint,
+                            refreshToken: mcp.oauth.refreshToken,
+                            clientId: mcp.oauth.clientId,
+                            clientSecret: mcp.oauth.clientSecret || null
+                        });
+                        if (refreshed?.access_token) {
+                            mcp.token = refreshed.access_token;
+                            mcpTokenInput.value = refreshed.access_token;
+                            if (refreshed.refresh_token) mcp.oauth.refreshToken = refreshed.refresh_token;
+                            persistMcpCredentials();
+                            await connectMcp({ allowAutoLogin: false });
+                            return { ok: true, mode: 'refresh' };
+                        }
+                    } catch (e) {
+                        // Refresh gagal -> lanjut ke login browser interaktif
+                        mcp.oauth.refreshToken = '';
+                    }
+                }
+
+                // 2. Buka halaman login di browser secara otomatis (OAuth 2.1 + PKCE atau halaman login web)
+                setMcpStatus('Menunggu Login…', 'busy');
+                mcpToolsInfo.textContent = 'Silakan sign in di browser yang terbuka otomatis…';
+                onProgress?.('🔐 Membuka login MCP di browser… Silakan sign in dulu ya, Kakak Pembina!');
+                say('Membuka halaman login MCP di browser. Silakan masuk dulu ya, Kakak Pembina!', 'curious', 4200);
+
+                try {
+                    const savedClientId = (mcp.oauth.url === targetUrl && mcp.oauth.clientId) ? mcp.oauth.clientId : null;
+                    const loginRes = await invokeTauri('mcp_oauth_login', {
+                        mcpUrl: targetUrl,
+                        wwwAuthenticate: wwwAuthenticate || null,
+                        hintAuthUrl: hintAuthUrl || null,
+                        savedClientId
+                    });
+
+                    if (loginRes?.mode === 'oauth' && loginRes.access_token) {
+                        mcp.token = loginRes.access_token;
+                        mcpTokenInput.value = loginRes.access_token;
+                        mcp.oauth = {
+                            url: targetUrl,
+                            refreshToken: loginRes.refresh_token || '',
+                            clientId: loginRes.client_id || '',
+                            clientSecret: loginRes.client_secret || '',
+                            tokenEndpoint: loginRes.token_endpoint || ''
+                        };
+                        persistMcpCredentials();
+                        await connectMcp({ allowAutoLogin: false });
+                        setMcpStatus(`${mcp.serverName || 'MCP'} (Login ✓)`, 'ok');
+                        return { ok: true, mode: 'oauth' };
+                    }
+
+                    // Server tidak mengekspos endpoint OAuth standar -> halaman login web sudah dibuka di browser
+                    setMcpStatus('Login dibuka di browser', 'busy');
+                    mcpToolsInfo.textContent = `Browser dibuka: ${loginRes?.authorization_url || targetUrl}`;
+                    mcpToolsInfo.title = mcpToolsInfo.textContent;
+                    return {
+                        ok: false,
+                        mode: 'browser_only',
+                        authorizationUrl: loginRes?.authorization_url || targetUrl
+                    };
+                } catch (err) {
+                    const msg = err?.message || String(err);
+                    setMcpStatus('Login tertunda', 'err');
+                    mcpToolsInfo.textContent = `Login belum selesai: ${msg}`;
+                    mcpToolsInfo.title = mcpToolsInfo.textContent;
+                    return { ok: false, mode: 'error', reason: msg };
+                }
+            })().finally(() => {
+                mcp.loggingIn = null;
+            });
+
+            return mcp.loggingIn;
+        }
+
+        async function connectMcp({ allowAutoLogin = true } = {}) {
             const url = mcpUrlInput.value.trim();
             mcp.url = url;
             mcp.token = mcpTokenInput.value.trim();
@@ -1565,10 +1768,7 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
             mcp.protocolVersion = null;
             mcp.connected = false;
             mcp.tools = [];
-            try {
-                localStorage.setItem('kotaromiyabi_mcp_url', url);
-                localStorage.setItem('kotaromiyabi_mcp_token', mcp.token);
-            } catch (e) {}
+            persistMcpCredentials();
 
             if (!url) {
                 setMcpStatus('Belum terhubung');
@@ -1598,7 +1798,7 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                 }
                 mcp.tools = tools.slice(0, 64);
                 mcp.connected = true;
-                setMcpStatus(`${mcp.serverName} ✓`, 'ok');
+                setMcpStatus(`${mcp.serverName}${mcp.token ? ' (Login ✓)' : ' ✓'}`, 'ok');
                 mcpToolsInfo.textContent = mcp.tools.length
                     ? `${mcp.tools.length} tools: ${mcp.tools.map(t => t.name).join(', ')}`
                     : 'Terhubung (server tidak punya tools).';
@@ -1606,6 +1806,20 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                 return true;
             } catch (err) {
                 mcp.connected = false;
+                if (err?.isAuthError) {
+                    if (allowAutoLogin) {
+                        const loginOut = await performMcpAutoLogin({
+                            wwwAuthenticate: err.wwwAuthenticate,
+                            hintAuthUrl: err.hintAuthUrl
+                        });
+                        if (loginOut.ok) return mcp.connected;
+                        return false;
+                    }
+                    setMcpStatus('Perlu Login 🔑', 'busy');
+                    mcpToolsInfo.textContent = 'Klik 🔑 Login (atau kirim pesan) untuk sign in otomatis.';
+                    mcpToolsInfo.title = mcpToolsInfo.textContent;
+                    return false;
+                }
                 setMcpStatus('Gagal', 'err');
                 mcpToolsInfo.textContent = `Gagal: ${err.message || err}`;
                 mcpToolsInfo.title = mcpToolsInfo.textContent;
@@ -1618,7 +1832,7 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
             if (!url || !hasTauriInvoke()) return false;
             if (mcp.connected && mcp.url === url) return true;
             if (!mcp.connecting) {
-                mcp.connecting = connectMcp().finally(() => { mcp.connecting = null; });
+                mcp.connecting = connectMcp({ allowAutoLogin: true }).finally(() => { mcp.connecting = null; });
             }
             return mcp.connecting;
         }
@@ -1645,39 +1859,81 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
             return mcp.tools.find(t => String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) === fnName);
         }
 
-        async function callMcpTool(fnName, argsJson) {
-            const tool = findMcpTool(fnName);
+        async function callMcpTool(fnName, argsJson, onProgress = null) {
+            let tool = findMcpTool(fnName);
             if (!tool) return `Tool "${fnName}" tidak ditemukan di MCP server.`;
             let args = {};
             try { args = argsJson ? JSON.parse(argsJson) : {}; } catch (e) {}
             const run = () => mcpRpc('tools/call', { name: tool.name, arguments: args });
+
             let result;
             try {
                 result = await run();
             } catch (err) {
-                if (/kedaluwarsa/i.test(err.message) && await connectMcp()) {
+                if (/kedaluwarsa/i.test(err.message) && await connectMcp({ allowAutoLogin: false })) {
                     result = await run();
+                } else if (err?.isAuthError) {
+                    const loginOut = await performMcpAutoLogin({
+                        wwwAuthenticate: err.wwwAuthenticate,
+                        hintAuthUrl: err.hintAuthUrl,
+                        onProgress
+                    });
+                    if (loginOut.ok) {
+                        tool = findMcpTool(fnName) || tool;
+                        onProgress?.(`🧩 Login berhasil! Mengecek ulang ${tool.name}…`);
+                        result = await run();
+                    } else if (loginOut.mode === 'browser_only') {
+                        return `AUTENTIKASI DIPERLUKAN: Halaman login sudah dibuka otomatis di browser (${loginOut.authorizationUrl}). Beri tahu Kakak Pembina bahwa browser login sudah dibukakan otomatis — silakan selesaikan sign in lalu minta cek ulang.`;
+                    } else {
+                        return `Autentikasi MCP belum selesai (${loginOut.reason || err.message}). Halaman login sudah diarahkan ke browser.`;
+                    }
                 } else {
                     return `Gagal memanggil tool ${tool.name}: ${err.message}`;
                 }
             }
-            const parts = (result?.content || []).map(c => {
-                if (c.type === 'text') return c.text;
-                if (c.type === 'resource' && c.resource) return c.resource.text || `[resource ${c.resource.uri}]`;
-                if (c.type === 'resource_link') return `[link ${c.uri}]`;
-                return `[${c.type}]`;
-            });
-            if (!parts.length && result?.structuredContent) parts.push(JSON.stringify(result.structuredContent));
-            const text = parts.join('\n') || '(tool tidak mengembalikan konten)';
+
+            let text = renderMcpToolResultText(result);
+            const authCheck = inspectToolResultAuth(result, text);
+            if (authCheck.needed) {
+                const loginOut = await performMcpAutoLogin({
+                    wwwAuthenticate: authCheck.wwwAuthenticate,
+                    hintAuthUrl: authCheck.hintAuthUrl,
+                    onProgress
+                });
+                if (loginOut.ok) {
+                    tool = findMcpTool(fnName) || tool;
+                    onProgress?.(`🧩 Login berhasil! Mengecek ulang ${tool.name}…`);
+                    try {
+                        result = await run();
+                        text = renderMcpToolResultText(result);
+                    } catch (retryErr) {
+                        return `Gagal memanggil ulang tool ${tool.name} setelah login: ${retryErr.message}`;
+                    }
+                } else if (loginOut.mode === 'browser_only') {
+                    return `AUTENTIKASI DIPERLUKAN: Halaman login sudah dibuka otomatis di browser (${loginOut.authorizationUrl}). Beri tahu Kakak Pembina bahwa browser login sudah dibukakan otomatis — silakan selesaikan sign in lalu minta cek ulang.`;
+                } else {
+                    return `Autentikasi MCP belum selesai (${loginOut.reason || text}). Halaman login sudah diarahkan ke browser.`;
+                }
+            }
+
             return (result?.isError ? 'ERROR: ' : '') + text.slice(0, 8000);
         }
 
         document.getElementById('btn-mcp-connect').addEventListener('click', (e) => {
             e.stopPropagation();
-            connectMcp();
+            connectMcp({ allowAutoLogin: true });
+        });
+        document.getElementById('btn-mcp-login').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await performMcpAutoLogin();
         });
         mcpUrlInput.addEventListener('change', () => {
-            try { localStorage.setItem('kotaromiyabi_mcp_url', mcpUrlInput.value.trim()); } catch (e) {}
+            mcp.url = mcpUrlInput.value.trim();
+            persistMcpCredentials();
+        });
+        mcpTokenInput.addEventListener('change', () => {
+            mcp.token = mcpTokenInput.value.trim();
+            persistMcpCredentials();
         });
 
         async function toggleChatAccordion(forceState) {
@@ -2008,8 +2264,16 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                     workingMessages.push(assistantMsg);
                     for (const call of reply.tool_calls) {
                         loadingBubble.textContent = `🧩 Memakai tool MCP: ${call.function?.name}…`;
-                        const output = await callMcpTool(call.function?.name, call.function?.arguments);
+                        const output = await callMcpTool(
+                            call.function?.name,
+                            call.function?.arguments,
+                            (statusMsg) => { loadingBubble.textContent = statusMsg; }
+                        );
                         workingMessages.push({ role: 'tool', tool_call_id: call.id, content: output });
+                    }
+                    // Jika daftar tools bertambah setelah login OAuth, perbarui definisi tools untuk putaran berikutnya
+                    if (mcp.connected && mcp.tools.length) {
+                        tools = mcp.tools.map(mcpToolToOpenAi);
                     }
                     loadingBubble.textContent = '⏳ Sedang mengetik...';
                     reply = await callChat(workingMessages, tools);
@@ -2299,8 +2563,8 @@ Contoh: [happy] Halo Kakak Pembina! Siap membantumu hari ini.`;
                 // Pantau media aktif di Windows (Spotify Brave, OpenTubeX, dll.) setiap 1.5 detik
                 pollMediaInfo();
                 setInterval(pollMediaInfo, 1500);
-                // Hubungkan otomatis ke MCP server bila alamatnya sudah tersimpan
-                if (mcpUrlInput.value.trim()) connectMcp();
+                // Hubungkan otomatis ke MCP server saat startup tanpa membuka popup browser sendiri
+                if (mcpUrlInput.value.trim()) connectMcp({ allowAutoLogin: false });
             } catch (e) {
                 state.isTauri = false;
             }

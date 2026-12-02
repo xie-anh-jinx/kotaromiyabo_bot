@@ -272,6 +272,52 @@ async fn mcp_post(
     .map_err(|e| e.to_string())?
 }
 
+/// Buka login OAuth 2.1 + PKCE otomatis di browser untuk MCP server & tangkap callback token lokal
+#[tauri::command]
+async fn mcp_oauth_login(
+    mcp_url: String,
+    www_authenticate: Option<String>,
+    hint_auth_url: Option<String>,
+    saved_client_id: Option<String>,
+) -> Result<mcp::McpOAuthResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp::oauth_login(
+            &mcp_url,
+            www_authenticate.as_deref(),
+            hint_auth_url.as_deref(),
+            saved_client_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Perbarui access_token MCP secara diam-diam memakai refresh_token
+#[tauri::command]
+async fn mcp_oauth_refresh(
+    token_endpoint: String,
+    refresh_token: String,
+    client_id: String,
+    client_secret: Option<String>,
+) -> Result<mcp::McpTokenRefreshResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp::oauth_refresh(
+            &token_endpoint,
+            &refresh_token,
+            &client_id,
+            client_secret.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Buka URL eksternal di browser default sistem secara aman
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    mcp::open_browser_url(&url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -280,7 +326,10 @@ pub fn run() {
             media_control,
             open_spotify_brave,
             edge_tts_speak,
-            mcp_post
+            mcp_post,
+            mcp_oauth_login,
+            mcp_oauth_refresh,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi Kotaromiyabi");
