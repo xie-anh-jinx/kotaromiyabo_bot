@@ -1,6 +1,6 @@
-# Kotaromiyabi — Aplikasi Desktop Melayang via Tauri v2
+# Kotaromiyabi
 
-Aplikasi asisten AI desktop melayang (*always-on-top*, tanpa bingkai, latar transparan) berbasis **2D SVG ringan** dan **Tauri v2**.
+Aplikasi asisten AI desktop Kotaromiyabi
 
 ## Download `.exe` (Windows)
 
@@ -50,7 +50,7 @@ npm run tauri build    # Build installer (.exe / .msi / .dmg / .AppImage / .deb)
 
 Hasil installer tersedia di `src-tauri/target/release/bundle/`.
 
-## Cara Menggunakan Saat Melayang di Desktop
+## Cara Menggunakan di Desktop
 
 - **Pindahkan posisi robot ke mana saja:** Klik, tahan, dan geser langsung pada **kepala robot** (atau pada header chat saat terbuka).
 - **Buka/tutup chat Kotaromiyabi:** Klik **dagu robot** (ikon panah `⌄`) — jendela otomatis menyesuaikan (`320×275` ↔ `360×610`).
