@@ -54,7 +54,7 @@ Hasil installer tersedia di `src-tauri/target/release/bundle/`.
 
 - **Pindahkan posisi robot ke mana saja:** Klik, tahan, dan geser langsung pada **kepala robot** (atau pada header chat saat terbuka).
 - **Buka/tutup chat Kotaromiyabi:** Klik **dagu robot** (ikon panah `⌄`) — jendela otomatis menyesuaikan (`320×275` ↔ `360×610`).
-- **Atur API Key & Model:** Klik ikon **⚙** di pojok kanan header chat.
-- **Pin Always-on-Top / Suara / Tutup:** Arahkan kursor ke kepala robot agar tombol mini **🔊**, **📌**, dan **✕** muncul.
+- **Atur API Key, Model & Suara Bicara (Hybrid TTS):** Klik ikon **⚙** di pojok kanan header chat. Default langsung berbicara memakai **suara bawaan Windows** (gratis & offline), atau pilih **TTS API (OpenAI-compatible / ElevenLabs)** dengan *real-time lip-sync* dan fallback otomatis ke Windows.
+- **Pin Always-on-Top / Mute Suara / Tutup:** Arahkan kursor ke kepala robot agar tombol mini **🔊**, **📌**, dan **✕** muncul.
 
 > **Catatan Linux Wayland:** Jika *always-on-top* dibatasi oleh compositor Wayland, jalankan dengan `GDK_BACKEND=x11 npm run tauri dev`.

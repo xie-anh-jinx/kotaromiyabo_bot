@@ -70,7 +70,7 @@
                         transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .chat-accordion.open {
-            max-height: 365px;
+            max-height: 410px;
             opacity: 1;
             transform: translateY(0) scale(1);
             pointer-events: auto;
@@ -272,18 +272,73 @@
                     </div>
                 </div>
 
-                <!-- Pengaturan API Ringkas di dalam Accordion (Muncul saat klik ⚙) -->
-                <div id="api-settings-bar" class="hidden px-3 py-2 bg-slate-950/85 border-b border-slate-800/80 space-y-1.5">
-                    <div class="flex items-center gap-1.5">
-                        <input id="kotaromiyabi-key" type="password" value="" placeholder="Masukkan API Key (sk-...)" class="flex-1 bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 select-text">
-                        <span id="api-status-badge" class="text-[10px] text-emerald-400 font-medium whitespace-nowrap"></span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <select id="kotaromiyabi-model" class="flex-1 bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
+                <!-- Pengaturan API & Suara Hybrid TTS di dalam Accordion (Muncul saat klik ⚙) -->
+                <div id="api-settings-bar" class="hidden max-h-56 overflow-y-auto thin-scroll px-3 py-2.5 bg-slate-950/90 border-b border-slate-800/80 space-y-2">
+                    <!-- Bagian AI Chat -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">API Chat Kotaromiyabi</span>
+                            <span id="api-status-badge" class="text-[10px] text-emerald-400 font-medium whitespace-nowrap"></span>
+                        </div>
+                        <input id="kotaromiyabi-key" type="password" value="" placeholder="Masukkan API Key Chat (sk-...)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 select-text">
+                        <select id="kotaromiyabi-model" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
                             <option value="deepseek-chat" selected>kotaromiyabi-chat (Cepat & Ringan)</option>
                             <option value="deepseek-reasoner">kotaromiyabi-reasoner (Penalaran)</option>
                         </select>
-                        <button type="button" id="btn-save-api" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition">Simpan</button>
+                    </div>
+
+                    <!-- Bagian Suara Bicara (Hybrid TTS) -->
+                    <div class="pt-2 border-t border-slate-800/90 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">🔊 Suara Bicara (Hybrid TTS)</span>
+                            <span id="tts-status-badge" class="text-[10px] text-slate-400">Windows</span>
+                        </div>
+                        <select id="tts-mode" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
+                            <option value="browser" selected>Bawaan Windows (Gratis & Offline)</option>
+                            <option value="openai">TTS API (OpenAI-compatible)</option>
+                            <option value="elevenlabs">TTS API (ElevenLabs)</option>
+                        </select>
+
+                        <!-- Sub-opsi: Bawaan Windows (Web Speech API) -->
+                        <div id="tts-browser-fields" class="space-y-1.5">
+                            <select id="tts-browser-voice" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
+                                <option value="">Otomatis (Indonesia / Default)</option>
+                            </select>
+                            <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-400">
+                                <label class="flex flex-col gap-0.5">
+                                    <span>Kecepatan: <strong id="tts-rate-val" class="text-sky-300">1.05x</strong></span>
+                                    <input id="tts-rate" type="range" min="0.7" max="1.5" step="0.05" value="1.05" class="accent-sky-400">
+                                </label>
+                                <label class="flex flex-col gap-0.5">
+                                    <span>Nada: <strong id="tts-pitch-val" class="text-sky-300">1.15</strong></span>
+                                    <input id="tts-pitch" type="range" min="0.6" max="1.6" step="0.05" value="1.15" class="accent-sky-400">
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Sub-opsi: TTS API OpenAI-compatible -->
+                        <div id="tts-openai-fields" class="hidden space-y-1.5">
+                            <input id="tts-openai-url" type="text" value="https://api.openai.com/v1/audio/speech" placeholder="URL endpoint /v1/audio/speech" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 select-text">
+                            <input id="tts-openai-key" type="password" value="" placeholder="TTS API Key (kosongkan jika server lokal)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 select-text">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <input id="tts-openai-model" type="text" value="tts-1" placeholder="Model (tts-1)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-sky-400 select-text">
+                                <input id="tts-openai-voice" type="text" value="nova" placeholder="Voice (nova/alloy)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-sky-400 select-text">
+                            </div>
+                        </div>
+
+                        <!-- Sub-opsi: TTS API ElevenLabs -->
+                        <div id="tts-elevenlabs-fields" class="hidden space-y-1.5">
+                            <input id="tts-el-key" type="password" value="" placeholder="ElevenLabs API Key (xi-api-key)" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 select-text">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <input id="tts-el-voice" type="text" value="21m00Tcm4TlvDq8ikWAM" placeholder="Voice ID" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-sky-400 select-text">
+                                <input id="tts-el-model" type="text" value="eleven_multilingual_v2" placeholder="Model ID" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-sky-400 select-text">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1 gap-1.5">
+                            <button type="button" id="btn-test-tts" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium transition">🔊 Tes Suara</button>
+                            <button type="button" id="btn-save-api" class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition">Simpan</button>
+                        </div>
                     </div>
                 </div>
 
@@ -365,7 +420,9 @@
             blinkPhase: 0,
             nextBlink: 2.5,
             speakEndTimer: null,
-            bubbleHideTimer: null
+            bubbleHideTimer: null,
+            audioLevel: 0,         // 0..1 untuk real-time lip-sync TTS API
+            speechToken: 0         // ID sesi bicara agar batal secara bersih
         };
 
         // =========================================================================
@@ -577,7 +634,9 @@
             }
 
             if (state.mode === 'speaking') {
-                const amp = 5 + Math.abs(Math.sin(t * 13) * Math.cos(t * 5.2)) * 16;
+                const amp = state.audioLevel > 0.01
+                    ? 5 + Math.min(1, state.audioLevel * 2.4) * 20
+                    : 5 + Math.abs(Math.sin(t * 13) * Math.cos(t * 5.2)) * 16;
                 mouthSVG = `<rect x="${mx - 24}" y="${(my - amp * 0.5).toFixed(1)}" width="48" height="${amp.toFixed(1)}" rx="${(amp * 0.5).toFixed(1)}" fill="${color}"/>`;
             } else if (state.mode === 'listening') {
                 const bars = [-22, -11, 0, 11, 22].map((dx, i) => {
@@ -666,24 +725,264 @@
             }
         }
 
-        function say(message, expr = null, durationMs = 3400) {
+        function say(message, expr = null, durationMs = 3400, spokenMessage = null) {
+            stopSpeaking();
             if (expr) setExpression(expr);
-            showSpeechBubble(message, durationMs + 1400);
+            showSpeechBubble(message, 0);
 
             setAssistantMode('speaking');
-            playRobotBeep(expr === 'happy' || expr === 'love' ? 'happy' : 'chirp');
 
-            if (state.speakEndTimer) clearTimeout(state.speakEndTimer);
-            state.speakEndTimer = setTimeout(() => {
-                if (state.mode === 'speaking') {
-                    setAssistantMode('idle');
-                    setExpression('normal');
-                }
-            }, durationMs);
+            if (state.soundEnabled) {
+                speakText(spokenMessage || message, durationMs);
+            } else {
+                state.speakEndTimer = setTimeout(() => {
+                    if (state.mode === 'speaking') {
+                        setAssistantMode('idle');
+                        setExpression('normal');
+                        scheduleBubbleHide(1400);
+                    }
+                }, durationMs);
+            }
+        }
+
+        function scheduleBubbleHide(delayMs = 1800) {
+            if (state.bubbleHideTimer) clearTimeout(state.bubbleHideTimer);
+            state.bubbleHideTimer = setTimeout(() => {
+                if (state.mode === 'idle') speechBubble.classList.add('speech-hidden');
+            }, delayMs);
         }
 
         // =========================================================================
-        // 4. INTEGRASI KOTAROMIYABI API & CHAT ACCORDION DI DAGU
+        // 3B. HYBRID TTS ENGINE (DEFAULT BAWAAN WINDOWS + OPSIONAL TTS API)
+        // =========================================================================
+        const DEFAULT_TTS_CONFIG = {
+            mode: 'browser', // 'browser' | 'openai' | 'elevenlabs'
+            browserVoice: '',
+            rate: 1.05,
+            pitch: 1.15,
+            openaiUrl: 'https://api.openai.com/v1/audio/speech',
+            openaiKey: '',
+            openaiModel: 'tts-1',
+            openaiVoice: 'nova',
+            elKey: '',
+            elVoice: '21m00Tcm4TlvDq8ikWAM',
+            elModel: 'eleven_multilingual_v2'
+        };
+
+        let ttsConfig = { ...DEFAULT_TTS_CONFIG };
+        try {
+            const savedTts = JSON.parse(localStorage.getItem('kotaromiyabi_tts_v1') || 'null');
+            if (savedTts && typeof savedTts === 'object') {
+                ttsConfig = { ...DEFAULT_TTS_CONFIG, ...savedTts };
+            }
+        } catch (e) {}
+
+        let activeAudioSource = null;
+        let activeTtsAnalyser = null;
+        let activeTtsData = null;
+        let activeTtsAbort = null;
+
+        function ensureAudioContext() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return null;
+            if (!audioCtx) audioCtx = new AudioContextClass();
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            return audioCtx;
+        }
+
+        function sanitizeForSpeech(raw) {
+            return String(raw || '')
+                .replace(/```[\s\S]*?```/g, ' kode ')
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
+                .replace(/https?:\/\/\S+/g, '')
+                .replace(/[*_`#~>]/g, ' ')
+                .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function stopSpeaking() {
+            state.speechToken++;
+            state.audioLevel = 0;
+            if (state.speakEndTimer) {
+                clearTimeout(state.speakEndTimer);
+                state.speakEndTimer = null;
+            }
+            if (activeTtsAbort) {
+                try { activeTtsAbort.abort(); } catch (e) {}
+                activeTtsAbort = null;
+            }
+            if (activeAudioSource) {
+                try { activeAudioSource.onended = null; activeAudioSource.stop(); } catch (e) {}
+                activeAudioSource = null;
+            }
+            activeTtsAnalyser = null;
+            activeTtsData = null;
+            if (window.speechSynthesis) {
+                try { window.speechSynthesis.cancel(); } catch (e) {}
+            }
+        }
+
+        function finishSpeaking(token) {
+            if (token !== state.speechToken) return;
+            state.audioLevel = 0;
+            activeAudioSource = null;
+            activeTtsAnalyser = null;
+            activeTtsData = null;
+            if (state.speakEndTimer) {
+                clearTimeout(state.speakEndTimer);
+                state.speakEndTimer = null;
+            }
+            if (state.mode === 'speaking') {
+                setAssistantMode('idle');
+                setExpression('normal');
+            }
+            scheduleBubbleHide(1600);
+        }
+
+        function pickBrowserVoice() {
+            if (!window.speechSynthesis) return null;
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (!voices.length) return null;
+            if (ttsConfig.browserVoice) {
+                const exact = voices.find((v) => v.name === ttsConfig.browserVoice);
+                if (exact) return exact;
+            }
+            const idVoices = voices.filter((v) => /^id\b/i.test(v.lang));
+            if (idVoices.length) {
+                return idVoices.find((v) => /gadis|ardi|google|natural|online/i.test(v.name)) || idVoices[0];
+            }
+            return voices.find((v) => v.default) || voices[0];
+        }
+
+        function speakWithBrowser(cleanText, token, fallbackDurationMs) {
+            if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+                playRobotBeep('chirp');
+                state.speakEndTimer = setTimeout(() => finishSpeaking(token), fallbackDurationMs);
+                return;
+            }
+            try {
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(cleanText);
+                const voice = pickBrowserVoice();
+                if (voice) utter.voice = voice;
+                utter.lang = (voice && voice.lang) ? voice.lang : 'id-ID';
+                utter.rate = Math.min(2, Math.max(0.5, Number(ttsConfig.rate) || 1.05));
+                utter.pitch = Math.min(2, Math.max(0.5, Number(ttsConfig.pitch) || 1.15));
+                utter.onend = () => finishSpeaking(token);
+                utter.onerror = () => finishSpeaking(token);
+
+                // Pengaman bila OS tidak memicu onend
+                const maxMs = Math.max(5500, cleanText.length * 140);
+                state.speakEndTimer = setTimeout(() => finishSpeaking(token), maxMs);
+                window.speechSynthesis.speak(utter);
+            } catch (e) {
+                playRobotBeep('chirp');
+                state.speakEndTimer = setTimeout(() => finishSpeaking(token), fallbackDurationMs);
+            }
+        }
+
+        async function playAudioWithLipSync(arrayBuffer, token) {
+            const ctx = ensureAudioContext();
+            if (!ctx) throw new Error('AudioContext tidak tersedia');
+            const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+            if (token !== state.speechToken) return;
+
+            const source = ctx.createBufferSource();
+            source.buffer = audioBuffer;
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            analyser.smoothingTimeConstant = 0.65;
+            source.connect(analyser);
+            analyser.connect(ctx.destination);
+
+            activeAudioSource = source;
+            activeTtsAnalyser = analyser;
+            activeTtsData = new Uint8Array(analyser.frequencyBinCount);
+
+            source.onended = () => finishSpeaking(token);
+            source.start(0);
+        }
+
+        async function speakWithApi(cleanText, token, fallbackDurationMs) {
+            const controller = new AbortController();
+            activeTtsAbort = controller;
+            try {
+                let res;
+                if (ttsConfig.mode === 'openai') {
+                    const url = (ttsConfig.openaiUrl || '').trim();
+                    if (!url) throw new Error('URL TTS kosong');
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (ttsConfig.openaiKey.trim()) {
+                        headers['Authorization'] = `Bearer ${ttsConfig.openaiKey.trim()}`;
+                    }
+                    res = await fetch(url, {
+                        method: 'POST',
+                        headers,
+                        signal: controller.signal,
+                        body: JSON.stringify({
+                            model: ttsConfig.openaiModel.trim() || 'tts-1',
+                            voice: ttsConfig.openaiVoice.trim() || 'nova',
+                            input: cleanText,
+                            response_format: 'mp3'
+                        })
+                    });
+                } else if (ttsConfig.mode === 'elevenlabs') {
+                    const key = ttsConfig.elKey.trim();
+                    const voiceId = ttsConfig.elVoice.trim();
+                    if (!key || !voiceId) throw new Error('API Key / Voice ID ElevenLabs kosong');
+                    res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'audio/mpeg',
+                            'xi-api-key': key
+                        },
+                        signal: controller.signal,
+                        body: JSON.stringify({
+                            text: cleanText,
+                            model_id: ttsConfig.elModel.trim() || 'eleven_multilingual_v2'
+                        })
+                    });
+                } else {
+                    speakWithBrowser(cleanText, token, fallbackDurationMs);
+                    return;
+                }
+
+                if (token !== state.speechToken) return;
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const buf = await res.arrayBuffer();
+                if (token !== state.speechToken) return;
+
+                ttsStatusBadge.textContent = ttsConfig.mode === 'elevenlabs' ? 'ElevenLabs ✓' : 'TTS API ✓';
+                await playAudioWithLipSync(buf, token);
+            } catch (err) {
+                if (token !== state.speechToken || (err && err.name === 'AbortError')) return;
+                // Fallback otomatis ke suara bawaan Windows agar bot tetap berbicara
+                ttsStatusBadge.textContent = 'Fallback Windows';
+                speakWithBrowser(cleanText, token, fallbackDurationMs);
+            } finally {
+                if (activeTtsAbort === controller) activeTtsAbort = null;
+            }
+        }
+
+        function speakText(rawText, fallbackDurationMs = 3400) {
+            const token = state.speechToken;
+            const cleanText = sanitizeForSpeech(rawText);
+            if (!cleanText) {
+                finishSpeaking(token);
+                return;
+            }
+            if (ttsConfig.mode === 'browser') {
+                ttsStatusBadge.textContent = 'Windows';
+                speakWithBrowser(cleanText, token, fallbackDurationMs);
+            } else {
+                speakWithApi(cleanText, token, fallbackDurationMs);
+            }
+        }
+
+        // =========================================================================
+        // 4. INTEGRASI KOTAROMIYABI API, HYBRID TTS UI & CHAT ACCORDION DI DAGU
         // =========================================================================
         const DEFAULT_KOTAROMIYABI_KEY = '';
         const kotaromiyabiKeyInput = document.getElementById('kotaromiyabi-key');
@@ -692,15 +991,100 @@
         const apiSettingsBar = document.getElementById('api-settings-bar');
         const apiStatusBadge = document.getElementById('api-status-badge');
 
-        try {
-            const savedKey = localStorage.getItem('kotaromiyabi_api_key');
-            if (savedKey) kotaromiyabiKeyInput.value = savedKey;
-            const savedModel = localStorage.getItem('kotaromiyabi_model');
-            if (savedModel) {
-                kotaromiyabiModelSelect.value = savedModel;
-                kotaromiyabiModelBadge.textContent = savedModel.replace(/^deepseek/i, 'kotaromiyabi');
-            }
-        } catch (e) {}
+        const ttsModeSelect = document.getElementById('tts-mode');
+        const ttsStatusBadge = document.getElementById('tts-status-badge');
+        const ttsBrowserFields = document.getElementById('tts-browser-fields');
+        const ttsOpenaiFields = document.getElementById('tts-openai-fields');
+        const ttsElevenlabsFields = document.getElementById('tts-elevenlabs-fields');
+        const ttsBrowserVoiceSelect = document.getElementById('tts-browser-voice');
+        const ttsRateInput = document.getElementById('tts-rate');
+        const ttsPitchInput = document.getElementById('tts-pitch');
+        const ttsRateVal = document.getElementById('tts-rate-val');
+        const ttsPitchVal = document.getElementById('tts-pitch-val');
+        const ttsOpenaiUrlInput = document.getElementById('tts-openai-url');
+        const ttsOpenaiKeyInput = document.getElementById('tts-openai-key');
+        const ttsOpenaiModelInput = document.getElementById('tts-openai-model');
+        const ttsOpenaiVoiceInput = document.getElementById('tts-openai-voice');
+        const ttsElKeyInput = document.getElementById('tts-el-key');
+        const ttsElVoiceInput = document.getElementById('tts-el-voice');
+        const ttsElModelInput = document.getElementById('tts-el-model');
+
+        function populateBrowserVoices() {
+            if (!window.speechSynthesis) return;
+            const voices = window.speechSynthesis.getVoices() || [];
+            const prev = ttsConfig.browserVoice || '';
+            ttsBrowserVoiceSelect.innerHTML = '<option value="">Otomatis (Indonesia / Default)</option>';
+            const sorted = [...voices].sort((a, b) => {
+                const aId = /^id\b/i.test(a.lang) ? 0 : 1;
+                const bId = /^id\b/i.test(b.lang) ? 0 : 1;
+                return aId - bId || a.name.localeCompare(b.name);
+            });
+            sorted.forEach((v) => {
+                const opt = document.createElement('option');
+                opt.value = v.name;
+                opt.textContent = `${v.name} (${v.lang})`;
+                if (v.name === prev) opt.selected = true;
+                ttsBrowserVoiceSelect.appendChild(opt);
+            });
+        }
+
+        if (window.speechSynthesis) {
+            populateBrowserVoices();
+            window.speechSynthesis.onvoiceschanged = populateBrowserVoices;
+        }
+
+        function syncTtsModeFields() {
+            const m = ttsModeSelect.value;
+            ttsBrowserFields.classList.toggle('hidden', m !== 'browser');
+            ttsOpenaiFields.classList.toggle('hidden', m !== 'openai');
+            ttsElevenlabsFields.classList.toggle('hidden', m !== 'elevenlabs');
+            ttsStatusBadge.textContent = m === 'browser' ? 'Windows' : (m === 'elevenlabs' ? 'ElevenLabs' : 'TTS API');
+        }
+
+        function fillSettingsInputs() {
+            try {
+                const savedKey = localStorage.getItem('kotaromiyabi_api_key');
+                if (savedKey) kotaromiyabiKeyInput.value = savedKey;
+                const savedModel = localStorage.getItem('kotaromiyabi_model');
+                if (savedModel) {
+                    kotaromiyabiModelSelect.value = savedModel;
+                    kotaromiyabiModelBadge.textContent = savedModel.replace(/^deepseek/i, 'kotaromiyabi');
+                }
+            } catch (e) {}
+
+            ttsModeSelect.value = ttsConfig.mode;
+            ttsBrowserVoiceSelect.value = ttsConfig.browserVoice;
+            ttsRateInput.value = ttsConfig.rate;
+            ttsPitchInput.value = ttsConfig.pitch;
+            ttsRateVal.textContent = `${Number(ttsConfig.rate).toFixed(2)}x`;
+            ttsPitchVal.textContent = Number(ttsConfig.pitch).toFixed(2);
+            ttsOpenaiUrlInput.value = ttsConfig.openaiUrl;
+            ttsOpenaiKeyInput.value = ttsConfig.openaiKey;
+            ttsOpenaiModelInput.value = ttsConfig.openaiModel;
+            ttsOpenaiVoiceInput.value = ttsConfig.openaiVoice;
+            ttsElKeyInput.value = ttsConfig.elKey;
+            ttsElVoiceInput.value = ttsConfig.elVoice;
+            ttsElModelInput.value = ttsConfig.elModel;
+            syncTtsModeFields();
+        }
+        fillSettingsInputs();
+
+        function persistTtsConfig() {
+            ttsConfig = {
+                mode: ttsModeSelect.value || 'browser',
+                browserVoice: ttsBrowserVoiceSelect.value || '',
+                rate: parseFloat(ttsRateInput.value) || 1.05,
+                pitch: parseFloat(ttsPitchInput.value) || 1.15,
+                openaiUrl: ttsOpenaiUrlInput.value.trim() || DEFAULT_TTS_CONFIG.openaiUrl,
+                openaiKey: ttsOpenaiKeyInput.value.trim(),
+                openaiModel: ttsOpenaiModelInput.value.trim() || 'tts-1',
+                openaiVoice: ttsOpenaiVoiceInput.value.trim() || 'nova',
+                elKey: ttsElKeyInput.value.trim(),
+                elVoice: ttsElVoiceInput.value.trim() || DEFAULT_TTS_CONFIG.elVoice,
+                elModel: ttsElModelInput.value.trim() || DEFAULT_TTS_CONFIG.elModel
+            };
+            try { localStorage.setItem('kotaromiyabi_tts_v1', JSON.stringify(ttsConfig)); } catch (e) {}
+        }
 
         function saveApiConfig() {
             const k = kotaromiyabiKeyInput.value.trim();
@@ -709,15 +1093,38 @@
                 localStorage.setItem('kotaromiyabi_api_key', k);
                 localStorage.setItem('kotaromiyabi_model', m);
             } catch (e) {}
+            persistTtsConfig();
             kotaromiyabiModelBadge.textContent = m.replace(/^deepseek/i, 'kotaromiyabi');
-            apiStatusBadge.textContent = k ? 'Tersimpan ✓' : 'Kosong';
+            apiStatusBadge.textContent = 'Tersimpan ✓';
             setTimeout(() => { apiSettingsBar.classList.add('hidden'); }, 450);
         }
+
+        ttsModeSelect.addEventListener('change', () => { syncTtsModeFields(); persistTtsConfig(); });
+        ttsRateInput.addEventListener('input', () => {
+            ttsRateVal.textContent = `${Number(ttsRateInput.value).toFixed(2)}x`;
+            persistTtsConfig();
+        });
+        ttsPitchInput.addEventListener('input', () => {
+            ttsPitchVal.textContent = Number(ttsPitchInput.value).toFixed(2);
+            persistTtsConfig();
+        });
+        ttsBrowserVoiceSelect.addEventListener('change', persistTtsConfig);
+
+        document.getElementById('btn-test-tts').addEventListener('click', (e) => {
+            e.stopPropagation();
+            persistTtsConfig();
+            if (!state.soundEnabled) {
+                state.soundEnabled = true;
+                document.getElementById('sound-icon').textContent = '🔊';
+            }
+            say('Halo! Aku Kotaromiyabi, sekarang aku sudah bisa berbicara denganmu!', 'happy', 3800);
+        });
 
         document.getElementById('btn-toggle-api').addEventListener('click', (e) => {
             e.stopPropagation();
             apiSettingsBar.classList.toggle('hidden');
             if (!apiSettingsBar.classList.contains('hidden')) {
+                populateBrowserVoices();
                 kotaromiyabiKeyInput.focus();
             }
         });
@@ -808,6 +1215,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             }
 
             const model = kotaromiyabiModelSelect.value || 'deepseek-chat';
+            stopSpeaking();
             state.isRequesting = true;
             setAssistantMode('thinking');
             apiStatusBadge.textContent = 'Memproses...';
@@ -851,7 +1259,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
 
                 const speakDuration = Math.min(6000, Math.max(2400, cleanText.length * 40));
                 const shortBubble = cleanText.length > 120 ? cleanText.slice(0, 117) + '...' : cleanText;
-                say(shortBubble, expr, speakDuration);
+                say(shortBubble, expr, speakDuration, cleanText);
             } catch (err) {
                 apiStatusBadge.textContent = 'Gagal';
                 const errText = `Gagal terhubung ke Kotaromiyabi API (${err.message}). Pastikan koneksi internet & API key aktif.`;
@@ -891,12 +1299,20 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             playRobotBeep('chirp');
         });
 
-        // Toggle suara efek robot
+        // Toggle suara bicara & efek robot
         document.getElementById('btn-sound').addEventListener('click', (e) => {
             e.stopPropagation();
             state.soundEnabled = !state.soundEnabled;
             document.getElementById('sound-icon').textContent = state.soundEnabled ? '🔊' : '🔇';
-            if (state.soundEnabled) playRobotBeep('chirp');
+            if (!state.soundEnabled) {
+                stopSpeaking();
+                if (state.mode === 'speaking') {
+                    setAssistantMode('idle');
+                    setExpression('normal');
+                }
+            } else {
+                playRobotBeep('chirp');
+            }
         });
 
         // Drag kepala bot ke mana saja di desktop (threshold 4px agar klik sapa tetap jalan)
@@ -987,6 +1403,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
         }
 
         btnMic.addEventListener('click', () => {
+            stopSpeaking();
             if (state.mode === 'listening') {
                 if (recognition) { try { recognition.stop(); } catch (e) {} }
                 setAssistantMode('idle');
@@ -1027,7 +1444,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 const LogicalSize = window.__TAURI__.dpi?.LogicalSize || window.__TAURI__.window?.LogicalSize;
                 if (!LogicalSize) return;
                 if (state.chatOpen) {
-                    await tauriWindow.setSize(new LogicalSize(360, 610));
+                    await tauriWindow.setSize(new LogicalSize(360, 650));
                 } else {
                     await tauriWindow.setSize(new LogicalSize(320, 275));
                 }
@@ -1191,6 +1608,20 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             const shadowRx = 82 - state.headY * 0.45;
             floorShadow.setAttribute('rx', shadowRx.toFixed(1));
             floorShadow.setAttribute('cx', (210 + state.headX * 0.5).toFixed(1));
+
+            // Update amplitudo audio real-time (lip-sync saat memutar suara dari TTS API)
+            if (activeTtsAnalyser && activeTtsData) {
+                activeTtsAnalyser.getByteTimeDomainData(activeTtsData);
+                let sum = 0;
+                for (let i = 0; i < activeTtsData.length; i++) {
+                    const v = (activeTtsData[i] - 128) / 128;
+                    sum += v * v;
+                }
+                const rms = Math.sqrt(sum / activeTtsData.length);
+                state.audioLevel += (rms - state.audioLevel) * 0.45;
+            } else {
+                state.audioLevel = 0;
+            }
 
             renderFace(t);
         }
