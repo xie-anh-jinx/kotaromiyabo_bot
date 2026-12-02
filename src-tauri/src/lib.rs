@@ -1,3 +1,5 @@
+mod edge_tts;
+
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -229,13 +231,32 @@ fn open_spotify_brave(query: String) -> Result<String, String> {
     }
 }
 
+/// Sintesis teks ke audio MP3 menggunakan Microsoft Edge Neural TTS langsung dari backend Rust
+#[tauri::command]
+async fn edge_tts_speak(
+    text: String,
+    voice: String,
+    rate: Option<f32>,
+    pitch: Option<f32>,
+) -> Result<tauri::ipc::Response, String> {
+    let r = rate.unwrap_or(1.05);
+    let p = pitch.unwrap_or(1.05);
+    let mp3 = tauri::async_runtime::spawn_blocking(move || {
+        edge_tts::synthesize_mp3(&text, &voice, r, p)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(mp3))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_media_info,
             media_control,
-            open_spotify_brave
+            open_spotify_brave,
+            edge_tts_speak
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi Kotaromiyabi");

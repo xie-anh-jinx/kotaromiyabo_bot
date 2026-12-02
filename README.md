@@ -54,7 +54,7 @@ Hasil installer tersedia di `src-tauri/target/release/bundle/`.
 
 - **Pindahkan posisi robot ke mana saja:** Klik, tahan, dan geser langsung pada **kepala robot** (atau pada header chat saat terbuka).
 - **Buka/tutup chat Kotaromiyabi:** Klik **dagu robot** (ikon panah `⌄`) — jendela otomatis menyesuaikan (`320×275` ↔ `360×610`).
-- **Atur API Key, Model & Suara Bicara (Hybrid TTS):** Klik ikon **⚙** di pojok kanan header chat. Default langsung berbicara memakai **suara bawaan Windows** (gratis & offline), atau pilih **TTS API (OpenAI-compatible / ElevenLabs)** dengan *real-time lip-sync* dan fallback otomatis ke Windows.
+- **Atur API Key, Model & Suara Bicara (Edge Neural TTS):** Klik ikon **⚙** di pojok kanan header chat. Default langsung memakai **Edge Neural TTS (`id-ID-GadisNeural` / `id-ID-ArdiNeural`)** yang tertanam di backend `.exe` (gratis, natural, *real-time lip-sync*, tanpa server/Docker tambahan) dengan fallback otomatis ke suara Windows jika offline, serta opsi **TTS API (OpenAI-compatible / Kokoro / ElevenLabs)**.
 - **Layar Visor OLED (Musik, Jam & Keterangan):** Arahkan kursor ke kepala robot lalu klik **🖥** untuk mengganti mode visor (*Auto* → *Selalu Layar* → *Selalu Wajah*). Saat memutar lagu di **Spotify (Brave)** atau **OpenTubeX**, visor otomatis menampilkan judul lagu, artis, equalizer, serta tombol sentuh **⏮ ⏯ ⏭** langsung di layar bot.
 - **Perintah Cepat di Chat/Suara:** `buka spotify`, `putar lagu <judul> di spotify`, `pause`, `play`, `next`, `prev`, `lagu apa ini`, `mode layar`, `mode wajah`, `tampilkan di layar: <teks>`, `hapus layar`.
 - **Pin Always-on-Top / Mute Suara / Tutup:** Arahkan kursor ke kepala robot agar tombol mini **🖥**, **🔊**, **📌**, dan **✕** muncul.

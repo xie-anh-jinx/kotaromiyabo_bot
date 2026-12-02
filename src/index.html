@@ -329,33 +329,47 @@
                         </select>
                     </div>
 
-                    <!-- Bagian Suara Bicara (Hybrid TTS) -->
+                    <!-- Bagian Suara Bicara (Hybrid TTS — Default Edge Neural TTS) -->
                     <div class="pt-2 border-t border-slate-800/90 space-y-1.5">
                         <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">🔊 Suara Bicara (Hybrid TTS)</span>
-                            <span id="tts-status-badge" class="text-[10px] text-slate-400">Windows</span>
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">🔊 Suara Bicara (Edge Neural)</span>
+                            <span id="tts-status-badge" class="text-[10px] text-emerald-300">Edge Neural</span>
                         </div>
                         <select id="tts-mode" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
-                            <option value="browser" selected>Bawaan Windows (Gratis & Offline)</option>
-                            <option value="openai">TTS API (OpenAI-compatible)</option>
+                            <option value="edge" selected>Edge Neural TTS (Gratis & Natural)</option>
+                            <option value="browser">Bawaan Windows (Offline)</option>
+                            <option value="openai">TTS API (OpenAI-compatible / Kokoro)</option>
                             <option value="elevenlabs">TTS API (ElevenLabs)</option>
                         </select>
 
+                        <!-- Sub-opsi: Edge Neural TTS (tertahan langsung di backend .exe) -->
+                        <div id="tts-edge-fields" class="space-y-1.5">
+                            <select id="tts-edge-voice" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
+                                <option value="id-ID-GadisNeural" selected>Gadis (Indonesia · Perempuan)</option>
+                                <option value="id-ID-ArdiNeural">Ardi (Indonesia · Pria)</option>
+                                <option value="ja-JP-NanamiNeural">Nanami (Jepang · Perempuan)</option>
+                                <option value="en-US-EmmaMultilingualNeural">Emma (Multilingual)</option>
+                                <option value="en-US-JennyNeural">Jenny (Inggris · Perempuan)</option>
+                            </select>
+                        </div>
+
                         <!-- Sub-opsi: Bawaan Windows (Web Speech API) -->
-                        <div id="tts-browser-fields" class="space-y-1.5">
+                        <div id="tts-browser-fields" class="hidden space-y-1.5">
                             <select id="tts-browser-voice" class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-sky-400">
                                 <option value="">Otomatis (Indonesia / Default)</option>
                             </select>
-                            <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-400">
-                                <label class="flex flex-col gap-0.5">
-                                    <span>Kecepatan: <strong id="tts-rate-val" class="text-sky-300">1.05x</strong></span>
-                                    <input id="tts-rate" type="range" min="0.7" max="1.5" step="0.05" value="1.05" class="accent-sky-400">
-                                </label>
-                                <label class="flex flex-col gap-0.5">
-                                    <span>Nada: <strong id="tts-pitch-val" class="text-sky-300">1.15</strong></span>
-                                    <input id="tts-pitch" type="range" min="0.6" max="1.6" step="0.05" value="1.15" class="accent-sky-400">
-                                </label>
-                            </div>
+                        </div>
+
+                        <!-- Slider Kecepatan & Nada (berlaku untuk Edge Neural & Windows) -->
+                        <div id="tts-prosody-fields" class="grid grid-cols-2 gap-2 text-[10px] text-slate-400">
+                            <label class="flex flex-col gap-0.5">
+                                <span>Kecepatan: <strong id="tts-rate-val" class="text-sky-300">1.05x</strong></span>
+                                <input id="tts-rate" type="range" min="0.7" max="1.5" step="0.05" value="1.05" class="accent-sky-400">
+                            </label>
+                            <label class="flex flex-col gap-0.5">
+                                <span>Nada: <strong id="tts-pitch-val" class="text-sky-300">1.05</strong></span>
+                                <input id="tts-pitch" type="range" min="0.7" max="1.5" step="0.05" value="1.05" class="accent-sky-400">
+                            </label>
                         </div>
 
                         <!-- Sub-opsi: TTS API OpenAI-compatible -->
@@ -1010,13 +1024,14 @@
         }
 
         // =========================================================================
-        // 3B. HYBRID TTS ENGINE (DEFAULT BAWAAN WINDOWS + OPSIONAL TTS API)
+        // 3B. HYBRID TTS ENGINE (DEFAULT EDGE NEURAL TTS + FALLBACK WINDOWS + API)
         // =========================================================================
         const DEFAULT_TTS_CONFIG = {
-            mode: 'browser', // 'browser' | 'openai' | 'elevenlabs'
+            mode: 'edge', // 'edge' | 'browser' | 'openai' | 'elevenlabs'
+            edgeVoice: 'id-ID-GadisNeural',
             browserVoice: '',
             rate: 1.05,
-            pitch: 1.15,
+            pitch: 1.05,
             openaiUrl: 'https://api.openai.com/v1/audio/speech',
             openaiKey: '',
             openaiModel: 'tts-1',
@@ -1028,7 +1043,7 @@
 
         let ttsConfig = { ...DEFAULT_TTS_CONFIG };
         try {
-            const savedTts = JSON.parse(localStorage.getItem('kotaromiyabi_tts_v1') || 'null');
+            const savedTts = JSON.parse(localStorage.getItem('kotaromiyabi_tts_v2') || 'null');
             if (savedTts && typeof savedTts === 'object') {
                 ttsConfig = { ...DEFAULT_TTS_CONFIG, ...savedTts };
             }
@@ -1223,6 +1238,33 @@
             }
         }
 
+        async function speakWithEdgeNeural(cleanText, token, fallbackDurationMs) {
+            if (!state.isTauri) {
+                ttsStatusBadge.textContent = 'Fallback Windows';
+                speakWithBrowser(cleanText, token, fallbackDurationMs);
+                return;
+            }
+            try {
+                ttsStatusBadge.textContent = 'Edge Neural…';
+                const raw = await invokeTauri('edge_tts_speak', {
+                    text: cleanText,
+                    voice: ttsConfig.edgeVoice || 'id-ID-GadisNeural',
+                    rate: Number(ttsConfig.rate) || 1.05,
+                    pitch: Number(ttsConfig.pitch) || 1.05
+                });
+                if (token !== state.speechToken) return;
+                const buf = raw instanceof ArrayBuffer
+                    ? raw
+                    : (ArrayBuffer.isView(raw) ? raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) : new Uint8Array(raw).buffer);
+                ttsStatusBadge.textContent = 'Edge Neural ✓';
+                await playAudioWithLipSync(buf, token);
+            } catch (err) {
+                if (token !== state.speechToken) return;
+                ttsStatusBadge.textContent = 'Fallback Windows';
+                speakWithBrowser(cleanText, token, fallbackDurationMs);
+            }
+        }
+
         function speakText(rawText, fallbackDurationMs = 3400) {
             const token = state.speechToken;
             const cleanText = sanitizeForSpeech(rawText);
@@ -1230,7 +1272,9 @@
                 finishSpeaking(token);
                 return;
             }
-            if (ttsConfig.mode === 'browser') {
+            if (ttsConfig.mode === 'edge') {
+                speakWithEdgeNeural(cleanText, token, fallbackDurationMs);
+            } else if (ttsConfig.mode === 'browser') {
                 ttsStatusBadge.textContent = 'Windows';
                 speakWithBrowser(cleanText, token, fallbackDurationMs);
             } else {
@@ -1250,7 +1294,10 @@
 
         const ttsModeSelect = document.getElementById('tts-mode');
         const ttsStatusBadge = document.getElementById('tts-status-badge');
+        const ttsEdgeFields = document.getElementById('tts-edge-fields');
+        const ttsEdgeVoiceSelect = document.getElementById('tts-edge-voice');
         const ttsBrowserFields = document.getElementById('tts-browser-fields');
+        const ttsProsodyFields = document.getElementById('tts-prosody-fields');
         const ttsOpenaiFields = document.getElementById('tts-openai-fields');
         const ttsElevenlabsFields = document.getElementById('tts-elevenlabs-fields');
         const ttsBrowserVoiceSelect = document.getElementById('tts-browser-voice');
@@ -1292,10 +1339,14 @@
 
         function syncTtsModeFields() {
             const m = ttsModeSelect.value;
+            ttsEdgeFields.classList.toggle('hidden', m !== 'edge');
             ttsBrowserFields.classList.toggle('hidden', m !== 'browser');
+            ttsProsodyFields.classList.toggle('hidden', m !== 'edge' && m !== 'browser');
             ttsOpenaiFields.classList.toggle('hidden', m !== 'openai');
             ttsElevenlabsFields.classList.toggle('hidden', m !== 'elevenlabs');
-            ttsStatusBadge.textContent = m === 'browser' ? 'Windows' : (m === 'elevenlabs' ? 'ElevenLabs' : 'TTS API');
+            ttsStatusBadge.textContent = m === 'edge'
+                ? 'Edge Neural'
+                : (m === 'browser' ? 'Windows' : (m === 'elevenlabs' ? 'ElevenLabs' : 'TTS API'));
         }
 
         function fillSettingsInputs() {
@@ -1310,6 +1361,7 @@
             } catch (e) {}
 
             ttsModeSelect.value = ttsConfig.mode;
+            ttsEdgeVoiceSelect.value = ttsConfig.edgeVoice;
             ttsBrowserVoiceSelect.value = ttsConfig.browserVoice;
             ttsRateInput.value = ttsConfig.rate;
             ttsPitchInput.value = ttsConfig.pitch;
@@ -1328,10 +1380,11 @@
 
         function persistTtsConfig() {
             ttsConfig = {
-                mode: ttsModeSelect.value || 'browser',
+                mode: ttsModeSelect.value || 'edge',
+                edgeVoice: ttsEdgeVoiceSelect.value || 'id-ID-GadisNeural',
                 browserVoice: ttsBrowserVoiceSelect.value || '',
                 rate: parseFloat(ttsRateInput.value) || 1.05,
-                pitch: parseFloat(ttsPitchInput.value) || 1.15,
+                pitch: parseFloat(ttsPitchInput.value) || 1.05,
                 openaiUrl: ttsOpenaiUrlInput.value.trim() || DEFAULT_TTS_CONFIG.openaiUrl,
                 openaiKey: ttsOpenaiKeyInput.value.trim(),
                 openaiModel: ttsOpenaiModelInput.value.trim() || 'tts-1',
@@ -1340,7 +1393,7 @@
                 elVoice: ttsElVoiceInput.value.trim() || DEFAULT_TTS_CONFIG.elVoice,
                 elModel: ttsElModelInput.value.trim() || DEFAULT_TTS_CONFIG.elModel
             };
-            try { localStorage.setItem('kotaromiyabi_tts_v1', JSON.stringify(ttsConfig)); } catch (e) {}
+            try { localStorage.setItem('kotaromiyabi_tts_v2', JSON.stringify(ttsConfig)); } catch (e) {}
         }
 
         function saveApiConfig() {
@@ -1357,6 +1410,7 @@
         }
 
         ttsModeSelect.addEventListener('change', () => { syncTtsModeFields(); persistTtsConfig(); });
+        ttsEdgeVoiceSelect.addEventListener('change', persistTtsConfig);
         ttsRateInput.addEventListener('input', () => {
             ttsRateVal.textContent = `${Number(ttsRateInput.value).toFixed(2)}x`;
             persistTtsConfig();
