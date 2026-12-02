@@ -55,6 +55,8 @@ Hasil installer tersedia di `src-tauri/target/release/bundle/`.
 - **Pindahkan posisi robot ke mana saja:** Klik, tahan, dan geser langsung pada **kepala robot** (atau pada header chat saat terbuka).
 - **Buka/tutup chat Kotaromiyabi:** Klik **dagu robot** (ikon panah `⌄`) — jendela otomatis menyesuaikan (`320×275` ↔ `360×610`).
 - **Atur API Key, Model & Suara Bicara (Hybrid TTS):** Klik ikon **⚙** di pojok kanan header chat. Default langsung berbicara memakai **suara bawaan Windows** (gratis & offline), atau pilih **TTS API (OpenAI-compatible / ElevenLabs)** dengan *real-time lip-sync* dan fallback otomatis ke Windows.
-- **Pin Always-on-Top / Mute Suara / Tutup:** Arahkan kursor ke kepala robot agar tombol mini **🔊**, **📌**, dan **✕** muncul.
+- **Layar Visor OLED (Musik, Jam & Keterangan):** Arahkan kursor ke kepala robot lalu klik **🖥** untuk mengganti mode visor (*Auto* → *Selalu Layar* → *Selalu Wajah*). Saat memutar lagu di **Spotify (Brave)** atau **OpenTubeX**, visor otomatis menampilkan judul lagu, artis, equalizer, serta tombol sentuh **⏮ ⏯ ⏭** langsung di layar bot.
+- **Perintah Cepat di Chat/Suara:** `buka spotify`, `putar lagu <judul> di spotify`, `pause`, `play`, `next`, `prev`, `lagu apa ini`, `mode layar`, `mode wajah`, `tampilkan di layar: <teks>`, `hapus layar`.
+- **Pin Always-on-Top / Mute Suara / Tutup:** Arahkan kursor ke kepala robot agar tombol mini **🖥**, **🔊**, **📌**, dan **✕** muncul.
 
 > **Catatan Linux Wayland:** Jika *always-on-top* dibatasi oleh compositor Wayland, jalankan dengan `GDK_BACKEND=x11 npm run tauri dev`.

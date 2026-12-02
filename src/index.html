@@ -105,6 +105,16 @@
             opacity: 1;
             pointer-events: auto;
         }
+
+        /* Tombol kontrol media sentuh langsung di layar visor OLED */
+        .vis-btn {
+            cursor: pointer;
+            transition: opacity 0.15s ease;
+        }
+        .vis-btn:hover rect {
+            fill: rgba(56, 189, 248, 0.35);
+            stroke: #7dd3fc;
+        }
     </style>
 </head>
 <body class="select-none">
@@ -121,9 +131,12 @@
         <!-- Wrapper SVG Kepala Bot (Tahan & geser untuk drag ke mana saja di desktop) -->
         <div id="robot-wrapper" class="relative w-[248px] h-[186px] flex items-center justify-center flex-shrink-0" title="Tahan & geser untuk pindah posisi · Klik kepala untuk sapa · Klik dagu untuk chat">
 
-            <!-- Tombol Mini Muncul Hanya Saat Hover (Pin Always-on-Top & Tutup) -->
+            <!-- Tombol Mini Muncul Hanya Saat Hover (Mode Layar, Suara, Pin, Tutup) -->
             <div class="hover-controls absolute top-1 right-0 z-20 flex items-center gap-1">
-                <button type="button" id="btn-sound" title="Suara Efek Robot" class="w-6 h-6 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700/70 text-[11px] flex items-center justify-center shadow-md transition">
+                <button type="button" id="btn-screen" title="Mode Visor: Auto (Layar saat musik diputar)" class="w-6 h-6 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700/70 text-[11px] flex items-center justify-center shadow-md transition">
+                    <span id="screen-icon">🖥</span>
+                </button>
+                <button type="button" id="btn-sound" title="Suara Bicara & Efek Robot" class="w-6 h-6 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700/70 text-[11px] flex items-center justify-center shadow-md transition">
                     <span id="sound-icon">🔊</span>
                 </button>
                 <button type="button" id="btn-pin" title="Selalu di Atas (Always-on-Top)" class="hidden w-6 h-6 rounded-full bg-sky-500/30 hover:bg-sky-500/45 border border-sky-400/60 text-[11px] flex items-center justify-center shadow-md transition">
@@ -228,18 +241,47 @@
                         <circle cx="-1.2" cy="-1.2" r="1.2" fill="#7dd3fc" opacity="0.9"/>
                     </g>
 
-                    <!-- LAYAR WAJAH OLED (MATA, PIPI, MULUT, EFEK) -->
+                    <!-- LAYAR WAJAH & DISPLAY OLED (MATA, MULUT, ATAU LAYAR INFO/MUSIK) -->
                     <g id="face-oled" clip-path="url(#visorClip)" filter="url(#oledGlow)">
-                        <!-- Pipi Merona (Blush) -->
-                        <g id="face-blush" opacity="0">
-                            <ellipse cx="132" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
-                            <ellipse cx="288" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
+                        <!-- Grup Mode Wajah -->
+                        <g id="face-mode-group">
+                            <!-- Pipi Merona (Blush) -->
+                            <g id="face-blush" opacity="0">
+                                <ellipse cx="132" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
+                                <ellipse cx="288" cy="214" rx="16" ry="8" fill="#f472b6" opacity="0.55"/>
+                            </g>
+
+                            <!-- Kontainer Dinamis Mata Kiri, Mata Kanan, Mulut & Efek Tambahan -->
+                            <g id="eyes-layer"></g>
+                            <g id="mouth-layer"></g>
+                            <g id="fx-layer"></g>
                         </g>
 
-                        <!-- Kontainer Dinamis Mata Kiri, Mata Kanan, Mulut & Efek Tambahan -->
-                        <g id="eyes-layer"></g>
-                        <g id="mouth-layer"></g>
-                        <g id="fx-layer"></g>
+                        <!-- Grup Mode Layar (Now Playing Spotify/OpenTubeX, Keterangan, atau Jam) -->
+                        <g id="screen-mode-group" display="none">
+                            <g id="screen-layer"></g>
+                            <!-- Tombol Kontrol Media Langsung di Layar Visor (ikon vektor SVG murni) -->
+                            <g id="vis-controls" display="none">
+                                <g id="vis-prev" class="vis-btn" role="button" aria-label="Lagu Sebelumnya">
+                                    <rect x="148" y="221" width="32" height="23" rx="8" fill="rgba(15,23,42,0.85)" stroke="#38bdf8" stroke-width="1.2"/>
+                                    <rect x="157" y="227.5" width="2.2" height="10" rx="1" fill="#e0f2fe"/>
+                                    <polygon points="170,227.5 161,232.5 170,237.5" fill="#e0f2fe"/>
+                                </g>
+                                <g id="vis-toggle" class="vis-btn" role="button" aria-label="Putar atau Jeda">
+                                    <rect x="190" y="219" width="40" height="27" rx="10" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1.5"/>
+                                    <g id="vis-icon-pause">
+                                        <rect x="204" y="226.5" width="3.8" height="12" rx="1.2" fill="#ffffff"/>
+                                        <rect x="212.2" y="226.5" width="3.8" height="12" rx="1.2" fill="#ffffff"/>
+                                    </g>
+                                    <polygon id="vis-icon-play" display="none" points="205.5,226.5 217,232.5 205.5,238.5" fill="#ffffff"/>
+                                </g>
+                                <g id="vis-next" class="vis-btn" role="button" aria-label="Lagu Berikutnya">
+                                    <rect x="240" y="221" width="32" height="23" rx="8" fill="rgba(15,23,42,0.85)" stroke="#38bdf8" stroke-width="1.2"/>
+                                    <polygon points="250,227.5 259,232.5 250,237.5" fill="#e0f2fe"/>
+                                    <rect x="260.8" y="227.5" width="2.2" height="10" rx="1" fill="#e0f2fe"/>
+                                </g>
+                            </g>
+                        </g>
                     </g>
 
                     <!-- AREA DAGU INTERAKTIF (KLIK UNTUK BUKA/TUTUP CHAT ACCORDION) -->
@@ -368,7 +410,9 @@
                 <!-- Tombol Aksi Cepat -->
                 <div id="quick-prompts" class="flex flex-wrap gap-1 px-2 pb-2 bg-slate-950/60">
                     <button type="button" data-prompt="Halo Kotaromiyabi! Perkenalkan dirimu secara singkat." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">👋 Sapa</button>
-                    <button type="button" data-prompt="Beri aku 1 tips produktivitas singkat saat kerja di laptop." class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">💡 Tips Kerja</button>
+                    <button type="button" data-prompt="buka spotify" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 transition">🎵 Spotify</button>
+                    <button type="button" data-prompt="mode layar" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 transition">🖥 Layar</button>
+                    <button type="button" data-prompt="lagu apa ini" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">🎧 Lagu Apa?</button>
                     <button type="button" data-prompt="Ceritakan 1 lelucon singkat yang lucu!" class="prompt-chip px-2 py-1 rounded-lg text-[10px] bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition">😂 Lelucon</button>
                 </div>
             </div>
@@ -390,6 +434,12 @@
         const chatAccordion = document.getElementById('chat-accordion');
         const chatMessagesEl = document.getElementById('chat-messages');
         const chatStatusDot = document.getElementById('chat-status-dot');
+        const faceModeGroup = document.getElementById('face-mode-group');
+        const screenModeGroup = document.getElementById('screen-mode-group');
+        const screenLayer = document.getElementById('screen-layer');
+        const visControls = document.getElementById('vis-controls');
+        const visIconPause = document.getElementById('vis-icon-pause');
+        const visIconPlay = document.getElementById('vis-icon-play');
         const eyesLayer = document.getElementById('eyes-layer');
         const mouthLayer = document.getElementById('mouth-layer');
         const fxLayer = document.getElementById('fx-layer');
@@ -422,7 +472,17 @@
             speakEndTimer: null,
             bubbleHideTimer: null,
             audioLevel: 0,         // 0..1 untuk real-time lip-sync TTS API
-            speechToken: 0         // ID sesi bicara agar batal secara bersih
+            speechToken: 0,        // ID sesi bicara agar batal secara bersih
+            visorMode: 'auto',     // 'auto' | 'screen' | 'face'
+            screenNote: '',        // keterangan kustom untuk ditampilkan di layar visor
+            media: {
+                active: false,
+                title: '',
+                artist: '',
+                album: '',
+                source: '',
+                status: 'stopped'  // 'playing' | 'paused' | 'stopped'
+            }
         };
 
         // =========================================================================
@@ -507,7 +567,132 @@
             return exprColorMap[state.expression] || '#38bdf8';
         }
 
+        function escapeSvg(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function wrapLines(text, maxChars = 22, maxLines = 3) {
+            const words = String(text || '').trim().split(/\s+/);
+            const lines = [];
+            let cur = '';
+            for (const w of words) {
+                if (!cur) cur = w.slice(0, maxChars);
+                else if ((cur + ' ' + w).length <= maxChars) cur += ' ' + w;
+                else {
+                    lines.push(cur);
+                    if (lines.length >= maxLines) return lines;
+                    cur = w.slice(0, maxChars);
+                }
+            }
+            if (cur && lines.length < maxLines) lines.push(cur);
+            return lines;
+        }
+
+        function shouldShowVisorScreen() {
+            // Saat berbicara / mendengarkan / berpikir, selalu tampilkan wajah agar ekspresif
+            if (state.mode !== 'idle') return false;
+            if (state.visorMode === 'face') return false;
+            if (state.visorMode === 'screen') return true;
+            // Mode 'auto': tampilkan layar bila ada keterangan kustom atau media aktif (Spotify Brave / OpenTubeX)
+            return Boolean(state.screenNote) || (state.media.active && (state.media.status === 'playing' || state.media.status === 'paused'));
+        }
+
+        function renderVisorScreen(t) {
+            const accent = state.media.status === 'playing' ? '#34d399' : '#38bdf8';
+            if (chinPill) chinPill.setAttribute('stroke', accent);
+
+            // 1. Jika ada keterangan kustom ("tampilkan di layar: ...")
+            if (state.screenNote) {
+                visControls.setAttribute('display', 'none');
+                const lines = wrapLines(state.screenNote, 22, 3);
+                const startY = lines.length === 1 ? 204 : (lines.length === 2 ? 193 : 184);
+                const textSvg = lines.map((line, i) =>
+                    `<text x="210" y="${startY + i * 18}" text-anchor="middle" fill="#e0f2fe" font-size="13.5" font-weight="600">${escapeSvg(line)}</text>`
+                ).join('');
+                const now = new Date();
+                const hhmm = now.toTimeString().slice(0, 5);
+                screenLayer.innerHTML = `
+                    <text x="210" y="166" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="700" letter-spacing="1.4">INFO · KOTAROMIYABI</text>
+                    ${textSvg}
+                    <text x="210" y="247" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">${hhmm}</text>
+                `;
+                return;
+            }
+
+            // 2. Jika ada media aktif (Spotify di Brave, OpenTubeX, dll.)
+            if (state.media.active) {
+                visControls.setAttribute('display', 'inline');
+                const isPlaying = state.media.status === 'playing';
+                visIconPause.setAttribute('display', isPlaying ? 'inline' : 'none');
+                visIconPlay.setAttribute('display', isPlaying ? 'none' : 'inline');
+
+                const sourceLabel = (state.media.source || 'MEDIA').toUpperCase();
+                const statusLabel = isPlaying ? 'PLAYING' : 'PAUSED';
+                const titleRaw = state.media.title || 'Memutar Media';
+                const artistRaw = state.media.artist || state.media.source || 'Spotify / Media';
+
+                // Marquee halus bolak-balik jika judul panjang (> 19 karakter) agar judul langsung terbaca
+                let titleX = 210;
+                let titleAnchor = 'middle';
+                let titleDisplay = escapeSvg(titleRaw);
+                if (titleRaw.length > 19) {
+                    const estWidth = titleRaw.length * 8.0;
+                    const maxShift = Math.max(0, estWidth - 175);
+                    const phase = (Math.sin(t * 0.7 - Math.PI / 2) + 1) * 0.5; // 0..1 halus
+                    titleX = 122 - phase * maxShift;
+                    titleAnchor = 'start';
+                }
+
+                const artistTrim = artistRaw.length > 26 ? artistRaw.slice(0, 24) + '…' : artistRaw;
+
+                // Mini equalizer 4 batang di kanan atas status
+                const eqBars = [0, 1, 2, 3].map((i) => {
+                    const h = isPlaying ? (4 + Math.abs(Math.sin(t * 9 + i * 1.3)) * 10) : 3;
+                    return `<rect x="${278 + i * 5}" y="${(167 - h).toFixed(1)}" width="3" height="${h.toFixed(1)}" rx="1.5" fill="${accent}"/>`;
+                }).join('');
+
+                screenLayer.innerHTML = `
+                    <circle cx="132" cy="162" r="3" fill="${accent}"/>
+                    <text x="140" y="165" fill="${accent}" font-size="9" font-weight="700" letter-spacing="0.9">${escapeSvg(sourceLabel)} · ${statusLabel}</text>
+                    ${eqBars}
+                    <text x="${titleX.toFixed(1)}" y="191" text-anchor="${titleAnchor}" fill="#f8fafc" font-size="14" font-weight="700">${titleDisplay}</text>
+                    <text x="210" y="209" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="500">${escapeSvg(artistTrim)}</text>
+                `;
+                return;
+            }
+
+            // 3. Layar Jam Digital + Tanggal (ketika mode Layar aktif & belum ada musik)
+            visControls.setAttribute('display', 'none');
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+            const hari = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][now.getDay()];
+            const bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][now.getMonth()];
+            const tgl = `${hari}, ${now.getDate()} ${bln} ${now.getFullYear()}`;
+
+            screenLayer.innerHTML = `
+                <text x="210" y="166" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="700" letter-spacing="1.5">KOTAROMIYABI DISPLAY</text>
+                <text x="210" y="206" text-anchor="middle" fill="#f8fafc" font-size="33" font-weight="700" font-family="monospace">${hh}:${mm}<tspan font-size="15" fill="#38bdf8">:${ss}</tspan></text>
+                <text x="210" y="228" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="500">${tgl}</text>
+                <text x="210" y="246" text-anchor="middle" fill="#34d399" font-size="9">Putar Spotify di Brave untuk Info Lagu</text>
+            `;
+        }
+
         function renderFace(t) {
+            if (shouldShowVisorScreen()) {
+                faceModeGroup.setAttribute('display', 'none');
+                screenModeGroup.setAttribute('display', 'inline');
+                renderVisorScreen(t);
+                return;
+            }
+            faceModeGroup.setAttribute('display', 'inline');
+            screenModeGroup.setAttribute('display', 'none');
+
             const color = getActiveColor(t);
             const open = Math.max(0.08, 1 - state.blinkVal * 0.92);
             const lookX = state.mode === 'thinking'
@@ -1197,12 +1382,198 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             return { expr: 'normal', cleanText: rawReply.trim() };
         }
 
+        // =========================================================================
+        // 4B. MEDIA CONTROL UNIVERSAL (WINDOWS SMTC), SPOTIFY BRAVE & LAYAR VISOR
+        // =========================================================================
+        function invokeTauri(cmd, args = {}) {
+            if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+                return window.__TAURI__.core.invoke(cmd, args);
+            }
+            return Promise.reject(new Error('Tauri belum aktif'));
+        }
+
+        async function pollMediaInfo() {
+            if (!state.isTauri) return;
+            try {
+                const info = await invokeTauri('get_media_info');
+                if (info && typeof info === 'object') {
+                    state.media = {
+                        active: Boolean(info.active),
+                        title: info.title || '',
+                        artist: info.artist || '',
+                        album: info.album || '',
+                        source: info.source || '',
+                        status: info.status || 'stopped'
+                    };
+                }
+            } catch (e) {}
+        }
+
+        async function sendMediaControl(action) {
+            try {
+                await invokeTauri('media_control', { action });
+                setTimeout(pollMediaInfo, 250);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function openSpotifyInBrave(query = '') {
+            const q = String(query || '').trim();
+            if (state.isTauri) {
+                await invokeTauri('open_spotify_brave', { query: q });
+            } else {
+                const url = q
+                    ? `https://open.spotify.com/search/${encodeURIComponent(q)}`
+                    : 'https://open.spotify.com/';
+                window.open(url, '_blank', 'noopener');
+            }
+        }
+
+        function setVisorMode(mode) {
+            state.visorMode = mode;
+            const iconMap = { auto: '🖥', screen: '📺', face: '🙂' };
+            const titleMap = {
+                auto: 'Mode Visor: Auto (Layar saat musik diputar)',
+                screen: 'Mode Visor: Selalu Layar (Info / Jam / Musik)',
+                face: 'Mode Visor: Selalu Wajah (Mata & Mulut)'
+            };
+            const btn = document.getElementById('btn-screen');
+            const icon = document.getElementById('screen-icon');
+            if (icon) icon.textContent = iconMap[mode] || '🖥';
+            if (btn) btn.title = titleMap[mode] || titleMap.auto;
+        }
+
+        async function tryHandleLocalCommand(text) {
+            const low = text.toLowerCase().trim();
+
+            // 1. Tampilkan keterangan kustom di layar visor
+            const screenNoteMatch = text.match(/^(?:tampilkan di layar|tulis di layar|layar)\s*[:\-]?\s+(.+)$/i);
+            if (screenNoteMatch && !/^(auto|wajah|mata|jam|musik)$/i.test(screenNoteMatch[1].trim())) {
+                state.screenNote = screenNoteMatch[1].trim();
+                setVisorMode('screen');
+                const reply = `Siap! Keterangan "${state.screenNote}" sudah kutampilkan di layar visorku.`;
+                appendChatMessage('assistant', reply);
+                say(reply, 'happy', 2600);
+                return true;
+            }
+            if (/^(hapus layar|bersihkan layar|tutup layar|reset layar)$/.test(low)) {
+                state.screenNote = '';
+                setVisorMode('auto');
+                const reply = 'Layar keterangan sudah dibersihkan!';
+                appendChatMessage('assistant', reply);
+                say(reply, 'nod', 2200);
+                return true;
+            }
+
+            // 2. Ganti mode visor (Layar / Wajah / Auto)
+            if (/^(mode layar|tampilkan layar|tampilkan jam|mode jam|layar)$/.test(low)) {
+                setVisorMode('screen');
+                const reply = 'Mode layar visor aktif! Sekarang wajahku menampilkan informasi & jam.';
+                appendChatMessage('assistant', reply);
+                say(reply, 'cool', 2600);
+                return true;
+            }
+            if (/^(mode wajah|tampilkan wajah|tampilkan mata|mode mata)$/.test(low)) {
+                state.screenNote = '';
+                setVisorMode('face');
+                const reply = 'Oke, kembali ke mode wajah mata dan mulut!';
+                appendChatMessage('assistant', reply);
+                say(reply, 'happy', 2400);
+                return true;
+            }
+            if (/^(mode auto|layar auto)$/.test(low)) {
+                state.screenNote = '';
+                setVisorMode('auto');
+                const reply = 'Mode Auto aktif! Layarku otomatis muncul saat musik diputar.';
+                appendChatMessage('assistant', reply);
+                say(reply, 'nod', 2600);
+                return true;
+            }
+
+            // 3. Buka / Cari Lagu di Spotify (Brave Browser)
+            if (/^(buka spotify|spotify)$/.test(low)) {
+                try {
+                    await openSpotifyInBrave('');
+                    const reply = 'Siap! Spotify sudah kubuka di browser Brave.';
+                    appendChatMessage('assistant', reply);
+                    say(reply, 'happy', 2800);
+                } catch (err) {
+                    const reply = `Gagal membuka Spotify di Brave (${err.message || err}).`;
+                    appendChatMessage('assistant', reply);
+                    say(reply, 'sad', 3200);
+                }
+                return true;
+            }
+
+            const spotifyQueryMatch =
+                text.match(/^(?:putar|putarkan|cari|carikan|mainkan|play)\s+(?:lagu\s+)?(.+?)\s+di\s+spotify$/i) ||
+                text.match(/^(?:spotify)\s+(?:cari\s+|putar\s+)?(.+)$/i) ||
+                text.match(/^(?:cari lagu|putar lagu|putarkan lagu)\s+(.+)$/i);
+            if (spotifyQueryMatch) {
+                const query = spotifyQueryMatch[1].trim();
+                try {
+                    await openSpotifyInBrave(query);
+                    const reply = `Siap! Aku bukakan pencarian "${query}" di Spotify Brave ya!`;
+                    appendChatMessage('assistant', reply);
+                    say(reply, 'dance', 3000);
+                } catch (err) {
+                    const reply = `Gagal membuka Spotify di Brave (${err.message || err}).`;
+                    appendChatMessage('assistant', reply);
+                    say(reply, 'sad', 3200);
+                }
+                return true;
+            }
+
+            // 4. Kontrol Media Universal (Spotify Brave, OpenTubeX, YouTube, dll.)
+            const mediaCmds = [
+                { re: /^(pause|jeda|jeda lagu|pause lagu|stop lagu|berhenti musik|hentikan musik)$/, action: 'pause', ok: 'Oke, musik sudah kujeda!' },
+                { re: /^(play|lanjut|lanjutkan|lanjut lagu|lanjutkan lagu|lanjut musik|mainkan lagu|play lagu)$/, action: 'play', ok: 'Sip, musik kulanjutkan!' },
+                { re: /^(next|skip|lagu berikutnya|ganti lagu|berikutnya|next song)$/, action: 'next', ok: 'Lanjut ke lagu berikutnya!' },
+                { re: /^(prev|previous|lagu sebelumnya|sebelumnya|kembali lagu)$/, action: 'prev', ok: 'Kembali ke lagu sebelumnya!' }
+            ];
+            for (const item of mediaCmds) {
+                if (item.re.test(low)) {
+                    const ok = await sendMediaControl(item.action);
+                    const reply = ok
+                        ? item.ok
+                        : 'Belum ada pemutar media aktif yang terdeteksi di Windows. Pastikan Spotify di Brave atau OpenTubeX sedang terbuka ya!';
+                    appendChatMessage('assistant', reply);
+                    say(reply, ok ? 'nod' : 'curious', 2800);
+                    return true;
+                }
+            }
+
+            // 5. Tanya lagu yang sedang diputar
+            if (/^(lagu apa ini|sedang putar apa|putar apa|now playing|judul lagu|info lagu)$/.test(low)) {
+                await pollMediaInfo();
+                if (state.media.active && state.media.title) {
+                    const artistPart = state.media.artist ? ` oleh ${state.media.artist}` : '';
+                    const srcPart = state.media.source ? ` di ${state.media.source}` : '';
+                    const reply = `Sekarang sedang memutar "${state.media.title}"${artistPart}${srcPart}.`;
+                    appendChatMessage('assistant', reply);
+                    say(reply, 'happy', 3600);
+                } else {
+                    const reply = 'Saat ini tidak ada lagu yang terdeteksi sedang diputar. Coba ketik "buka spotify" atau "putar lagu lofi"!';
+                    appendChatMessage('assistant', reply);
+                    say(reply, 'curious', 3400);
+                }
+                return true;
+            }
+
+            return false;
+        }
+
         async function handleUserCommand(rawText) {
             const text = rawText.trim();
             if (!text || state.isRequesting) return;
 
             if (!state.chatOpen) await toggleChatAccordion(true);
             appendChatMessage('user', text);
+
+            // Tangani perintah lokal (Spotify Brave, kontrol media SMTC, mode layar visor) tanpa boros token AI
+            if (await tryHandleLocalCommand(text)) return;
 
             const apiKey = (kotaromiyabiKeyInput.value || DEFAULT_KOTAROMIYABI_KEY).trim();
             if (!apiKey) {
@@ -1299,6 +1670,33 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             playRobotBeep('chirp');
         });
 
+        // Toggle mode visor (Auto -> Layar -> Wajah)
+        document.getElementById('btn-screen').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const order = ['auto', 'screen', 'face'];
+            const next = order[(order.indexOf(state.visorMode) + 1) % order.length];
+            setVisorMode(next);
+            const label = next === 'auto' ? 'Auto (Layar saat musik)' : (next === 'screen' ? 'Mode Layar aktif' : 'Mode Wajah aktif');
+            showSpeechBubble(`🖥 ${label}`, 2200);
+            playRobotBeep('chirp');
+        });
+
+        // Tombol kontrol media langsung di layar visor (⏮ ⏯ ⏭)
+        [
+            ['vis-prev', 'prev'],
+            ['vis-toggle', 'toggle'],
+            ['vis-next', 'next']
+        ].forEach(([id, action]) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('mousedown', (e) => e.stopPropagation());
+            el.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                playRobotBeep('chirp');
+                await sendMediaControl(action);
+            });
+        });
+
         // Toggle suara bicara & efek robot
         document.getElementById('btn-sound').addEventListener('click', (e) => {
             e.stopPropagation();
@@ -1322,7 +1720,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
 
         robotWrapper.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
-            if (e.target.closest('#chin-trigger') || e.target.closest('button')) return;
+            if (e.target.closest('#chin-trigger') || e.target.closest('.vis-btn') || e.target.closest('button')) return;
             dragOrigin = { x: e.screenX, y: e.screenY };
             dragStarted = false;
             robotWrapper.classList.add('dragging');
@@ -1367,7 +1765,7 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
             { text: 'Antenaku menangkap sinyal semangat hari ini!', expr: 'cool' }
         ];
         robotWrapper.addEventListener('click', (e) => {
-            if (e.target.closest('#chin-trigger') || e.target.closest('button')) return;
+            if (e.target.closest('#chin-trigger') || e.target.closest('.vis-btn') || e.target.closest('button')) return;
             if (suppressNextClick) {
                 suppressNextClick = false;
                 return;
@@ -1489,6 +1887,9 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 });
 
                 syncTauriWindowSize();
+                // Pantau media aktif di Windows (Spotify Brave, OpenTubeX, dll.) setiap 1.5 detik
+                pollMediaInfo();
+                setInterval(pollMediaInfo, 1500);
             } catch (e) {
                 state.isTauri = false;
             }
@@ -1569,6 +1970,12 @@ Contoh: [happy] Halo! Siap membantumu hari ini.`;
                 targetRot = -8 + Math.sin(t * 2) * 3;
                 targetAntL = 22 + Math.sin(t * 4) * 8;
                 targetAntR = 12;
+            } else if (state.mode === 'idle' && state.media.status === 'playing' && state.expression === 'normal') {
+                // Goyangan lembut mengikuti musik saat Spotify / OpenTubeX sedang diputar
+                targetY = Math.sin(t * 5.2) * 5;
+                targetRot = Math.sin(t * 2.6) * 4.5;
+                targetAntL = Math.sin(t * 5.2) * 18;
+                targetAntR = -Math.sin(t * 5.2) * 18;
             }
 
             const lerp = Math.min(1, dt * 8.5);
